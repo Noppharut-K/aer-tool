@@ -1,3 +1,5 @@
+import { SED_GUIDELINES, sedGuidelineEntries } from './sedGuidelines.js';
+
 /** Seeded pseudo-random number generator for reproducible demo data */
 let _seed = 42;
 function _dr(min, max, dec) {
@@ -234,14 +236,10 @@ export const DEMO_STANDARDS = {
     { parameter: 'Copper',  tier: '',         direction: 'max', value: 5.5,  unit: 'µg/L', source: 'Demo standard' },
     { parameter: 'DO',      tier: '',         direction: 'min', value: 3.8,  unit: 'mg/L', source: 'Demo standard' },
   ],
-  sed: [
-    { parameter: 'Mercury', tier: 'Watch',    direction: 'max', value: 0.10, unit: 'mg/kg', source: 'Demo standard', bdlFallbackLimit: 0.01 },
-    { parameter: 'Mercury', tier: 'Critical', direction: 'max', value: 0.30, unit: 'mg/kg', source: 'Demo standard', bdlFallbackLimit: 0.01 },
-    { parameter: 'Lead',    tier: 'Watch',    direction: 'max', value: 12,   unit: 'mg/kg', source: 'Demo standard' },
-    { parameter: 'Lead',    tier: 'Critical', direction: 'max', value: 18,   unit: 'mg/kg', source: 'Demo standard' },
-    { parameter: 'Cadmium', tier: '',         direction: 'max', value: 0.25, unit: 'mg/kg', source: 'Demo standard' },
-    { parameter: 'Arsenic', tier: '',         direction: 'max', value: 7.0,  unit: 'mg/kg', source: 'Demo standard' },
-  ],
+  /* Sediment: the real guideline set (SQG / ERL / ERM, data/sedGuidelines.js)
+     rather than made-up thresholds — the demo's Arsenic, Mercury and Nickel
+     cross some of them. */
+  sed: SED_GUIDELINES.flatMap(g => sedGuidelineEntries(g, g.param, g.sym === 'Hg' ? { bdlFallbackLimit: 0.01 } : {})),
 };
 
 const DEMO_REF_MAP = { 'Loc-A': ['REF-01'], 'Loc-B': ['REF-01'] };

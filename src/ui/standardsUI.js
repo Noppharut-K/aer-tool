@@ -11,6 +11,8 @@ import {
   getStandardsHistory, revertStandardsTo,
 } from '../core/state.js';
 import { sortStdEntriesBySeverity } from '../core/analysis.js';
+import { addStandardsBulk } from '../core/state.js';
+import { SED_GUIDELINES, sedGuidelineEntries, matchGuidelineParam } from '../data/sedGuidelines.js';
 import { wireSearch, wirePagination } from './tableControls.js';
 
 function escHtml(s) {
@@ -30,6 +32,12 @@ export function renderStandardsUI(t) {
   const suggestions = paramSuggestions(t);
 
   root.innerHTML = `
+    ${t === 'sed' ? `<div class="std-preset">
+      <div class="std-preset-txt"><b>${isEN ? 'Sediment guidelines (metals)' : 'เกณฑ์ตะกอนดิน (โลหะหนัก)'}</b>
+        <span>${isEN ? 'Sediment quality guidelines (SQG) and Proposed guidelines ERL / ERM, mg/kg — As, Cd, Cr, Cu, Hg, Ni, Pb, Zn' : 'Sediment quality guidelines (SQG) และ Proposed guidelines ERL / ERM หน่วย mg/kg — As, Cd, Cr, Cu, Hg, Ni, Pb, Zn'}</span></div>
+      <button type="button" class="btn" id="${t}-std-preset">${isEN ? 'Add these standards' : 'ใส่มาตรฐานชุดนี้'}</button>
+      <div class="std-preset-msg" id="${t}-std-preset-msg" role="status"></div>
+    </div>` : ''}
     <div class="std-form-card">
       <div class="std-form-title">${isEN ? 'Add a standard' : 'เพิ่มมาตรฐานใหม่'}</div>
       <div class="std-form-row">
@@ -124,6 +132,7 @@ export function renderStandardsUI(t) {
     </div>`;
 
   wireAddForm(t);
+  wirePreset(t);
   renderTable(t);
   wireHistoryPopover(t);
   wireDlInfoPopover(t);
@@ -135,6 +144,7 @@ export function renderStandardsUI(t) {
 function formatHistoryEntry(e, isEN) {
   if (e.action === 'start') return isEN ? 'Session start' : 'เริ่มต้น session';
   if (e.action === 'revert') return isEN ? 'Reverted to a previous version' : 'ย้อนกลับไปยังเวอร์ชันก่อนหน้า';
+  if (e.action === 'preset') return (isEN ? 'Added set: ' : 'เพิ่มชุด: ') + escHtml(e.meta.parameter) + ` (${e.meta.count})`;
   const verb = { add: isEN ? 'Added' : 'เพิ่ม', update: isEN ? 'Edited' : 'แก้ไข', remove: isEN ? 'Removed' : 'ลบ' }[e.action];
   const tierPart = e.meta.tier ? ` (${escHtml(e.meta.tier)})` : '';
   return `${verb} ${escHtml(e.meta.parameter)}${tierPart}`;
@@ -245,6 +255,40 @@ function tierValidationError(siblings, candidate, isEN) {
       : 'ทิศทางของมาตรฐาน (ค่าสูงสุด/ต่ำสุด) ในระดับนี้ต้องสอดคล้องกับทิศทางของมาตรฐานเดิมที่มีอยู่แล้วสำหรับพารามิเตอร์นี้';
   }
   return null;
+}
+
+/* Ready-made sediment guidelines: added under the data's own parameter names
+   (Arsenic / As / Arsenic (As) …). With data loaded, metals the data does
+   not have are skipped; with no data yet, the English names are used.
+   Tiers already present are left as they are; a parameter that already has
+   a single untiered standard is skipped (tiers can't be mixed with it). */
+function wirePreset(t) {
+  const btn = document.getElementById(`${t}-std-preset`);
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const isEN = LANG === 'en';
+    const known = getKnownParams(t);
+    const all = getStandards(t);
+    const add = [], used = [], skipped = [], missing = [];
+    SED_GUIDELINES.forEach(g => {
+      const p = known.length ? matchGuidelineParam(g, known) : g.param;
+      if (!p) { missing.push(g.sym); return; }
+      const have = all.filter(s => s.parameter === p);
+      if (have.some(s => !s.tier) || have.some(s => s.direction !== 'max')) { skipped.push(p); return; }
+      const fresh = sedGuidelineEntries(g, p).filter(e => !have.some(s => s.tier === e.tier));
+      if (fresh.length) { add.push(...fresh); used.push(p); }
+    });
+    const n = addStandardsBulk(t, add, isEN ? 'Sediment guidelines' : 'เกณฑ์ตะกอนดิน');
+    renderStandardsUI(t);
+    const msg = [];
+    msg.push(n ? (isEN ? `Added ${n} standard(s) for ${used.length} parameter(s): ${used.join(', ')}.` : `เพิ่มแล้ว ${n} รายการ ใน ${used.length} parameter: ${used.join(', ')}`)
+      : (isEN ? 'Nothing new to add — these standards are already in the list.' : 'ไม่มีรายการใหม่ — มาตรฐานชุดนี้อยู่ในตารางแล้ว'));
+    if (skipped.length) msg.push(isEN ? `Skipped (already has its own single standard): ${skipped.join(', ')}.` : `ข้าม (มีมาตรฐานแบบไม่แบ่งระดับอยู่แล้ว): ${skipped.join(', ')}`);
+    if (missing.length) msg.push(isEN ? `Not in the data: ${missing.join(', ')}.` : `ไม่พบในข้อมูล: ${missing.join(', ')}`);
+    const el = document.getElementById(`${t}-std-preset-msg`);
+    if (el) el.textContent = msg.join(' · ');
+    if (n) window.dispatchEvent(new CustomEvent('aer-standards-changed', { detail: { t } }));
+  });
 }
 
 function wireAddForm(t) {

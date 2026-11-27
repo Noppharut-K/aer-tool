@@ -201,6 +201,20 @@ export function removeStandard(t, id) {
   recordHistory(s.standardsHistory, 'remove', { parameter: removed.parameter, tier: removed.tier || null }, before, s.standards);
 }
 
+/** Add several standards as one step (one history entry, one undo) —
+    used by ready-made guideline sets. `label` names the set in History. */
+export function addStandardsBulk(t, entries, label) {
+  if (!entries.length) return 0;
+  const s = getState(t);
+  const before = structuredClone(s.standards);
+  entries.forEach(entry => {
+    const id = 'std_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    s.standards.push({ id, decimals: null, tier: '', ...entry });
+  });
+  recordHistory(s.standardsHistory, 'preset', { parameter: label, count: entries.length }, before, s.standards);
+  return entries.length;
+}
+
 export function setStandards(t, list) {
   getState(t).standards = list;
 }
