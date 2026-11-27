@@ -7,6 +7,7 @@ import { LANG } from '../utils/lang.js';
 import { getState, getParamCols, getStandardsFor } from '../core/state.js';
 import { calcStat, computeOutlierStats, fmtVal, worstTierAmong } from '../core/analysis.js';
 import { wireSearch, wirePagination } from './tableControls.js';
+import { renderLocSummary } from './locSummaryUI.js';
 
 function escHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -41,9 +42,11 @@ export function renderDashboard(t) {
         : (isEN ? 'Upload a wide-format Excel file or load the demo dataset to start.' : 'กรุณาอัปโหลดไฟล์ Excel หรือกด "ทดลอง Demo" เพื่อเริ่มต้นใช้งาน')}</p>
     </div>`;
     document.getElementById(`${t}-kpi-strip`).innerHTML = '';
+    renderLocSummary(t);
     return;
   }
   body.classList.remove('is-empty');
+  renderLocSummary(t);
 
   const dims = checkedFields(t);
   const zThreshold = parseFloat(document.getElementById(`${t}-outlier`)?.value) || 0;

@@ -5,6 +5,7 @@
 import { LANG } from '../utils/lang.js';
 import { getState, getStandards } from '../core/state.js';
 import { TYPE_CFG } from '../core/standards.js';
+import { LOCSUM_TYPES, locSummaryRows } from './locSummaryUI.js';
 
 const CORE_HEADERS = ['Year', 'Project', 'Location', 'Station', 'N_UTM', 'E_UTM', 'Direction from platform'];
 
@@ -58,6 +59,16 @@ export function doExport(t) {
   if (stdRows.length) {
     const ws2 = window.XLSX.utils.json_to_sheet(stdRows);
     window.XLSX.utils.book_append_sheet(wb, ws2, isEN ? 'Standards' : 'มาตรฐาน');
+  }
+  if (LOCSUM_TYPES.includes(t)) {
+    const sumRows = locSummaryRows(t, isEN).map(({ L, stdText, exText }) => ({
+      Location: L.loc, Years: L.years.join(', '), Stations: L.stations.length, 'Station list': L.stations.join(', '),
+      Parameters: L.params.length, 'Parameters with a standard': L.withStd, 'Standards used': stdText,
+      'Exceeding parameters': L.withStd ? L.exceeding.length : '', 'Exceeding details': exText,
+    }));
+    const ws3 = window.XLSX.utils.json_to_sheet(sumRows);
+    ws3['!cols'] = [14, 14, 9, 30, 11, 12, 40, 12, 80].map(w => ({ wch: w }));
+    window.XLSX.utils.book_append_sheet(wb, ws3, isEN ? 'Location summary' : 'สรุปราย Location');
   }
   window.XLSX.writeFile(wb, `${cfg.name}_Export_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }

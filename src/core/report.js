@@ -182,3 +182,58 @@ function summarizeLocation(t, key, rows) {
     exceeding, notSetCount, passCount, minMax, selfTrend, hasBaseline, baselineTrend,
   };
 }
+
+const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+
+/** Data Overview "Location summary" (Sediment): for each Location — its
+    years, stations, parameters, the standards set for those parameters
+    (by source and tier), and every parameter that exceeded one, with the
+    stations and years where it did. Reads the same sc_status / sc_tier the
+    dashboard table colours by, so the two never disagree. */
+export function getLocationOverview(t) {
+  const rows = getState(t).rows;
+  const locs = [...new Set(rows.map(r => r.loc))].filter(k => k != null).sort(natural);
+  return locs.map(loc => {
+    const lr = rows.filter(r => r.loc === loc);
+    const params = [...new Set(lr.map(r => r.pk))].sort(natural);
+    const stations = [...new Set(lr.map(r => r.st))].filter(s => s != null).sort(natural);
+    const years = sortedYears(lr);
+
+    /* standards that apply here: one entry per source + tier, with the parameters it covers */
+    const stdMap = new Map();
+    let withStd = 0;
+    params.forEach(pk => {
+      const stds = getStandardsFor(t, pk);
+      if (stds.length) withStd++;
+      stds.forEach(s => {
+        const k = (s.source || '') + '\u0001' + (s.tier || '');
+        if (!stdMap.has(k)) stdMap.set(k, { source: s.source || '', tier: s.tier || '', params: [] });
+        stdMap.get(k).params.push(pk);
+      });
+    });
+
+    /* exceedances per parameter → station → years and worst reading */
+    const exMap = new Map();
+    lr.filter(r => r.sc_status === 'exceed').forEach(r => {
+      const stds = getStandardsFor(t, r.pk);
+      const std = stds.find(s => (s.tier || null) === (r.sc_tier ?? null)) || stds[stds.length - 1];
+      if (!exMap.has(r.pk)) exMap.set(r.pk, { pk: r.pk, unit: r.unit, stds: new Map(), stations: new Map() });
+      const e = exMap.get(r.pk);
+      if (std) e.stds.set((std.source || '') + '\u0001' + (std.tier || ''), std);
+      const cur = e.stations.get(r.st) || { st: r.st, years: new Set(), val: null, dir: std?.direction || 'max', rank: -1, tier: '' };
+      cur.years.add(r.yr);
+      const rank = std ? stds.indexOf(std) : -1;
+      if (rank > cur.rank) { cur.rank = rank; cur.tier = std.tier || ''; cur.severe = rank === stds.length - 1; }
+      if (cur.val == null || (cur.dir === 'min' ? r.val < cur.val : r.val > cur.val)) cur.val = r.val;
+      e.stations.set(r.st, cur);
+    });
+    const exceeding = [...exMap.values()].sort((a, b) => natural(a.pk, b.pk)).map(e => ({
+      pk: e.pk, unit: e.unit,
+      stds: getStandardsFor(t, e.pk).filter(s => e.stds.has((s.source || '') + '\u0001' + (s.tier || ''))), // least → most severe
+      stations: [...e.stations.values()].sort((a, b) => natural(a.st, b.st))
+        .map(s => ({ st: s.st, val: s.val, tier: s.tier, severe: s.severe !== false, years: [...s.years].filter(y => y != null).sort((a, b) => a - b) })),
+    }));
+
+    return { loc, years, stations, params, withStd, standards: [...stdMap.values()], exceeding };
+  });
+}

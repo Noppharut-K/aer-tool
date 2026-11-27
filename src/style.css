@@ -1089,3 +1089,44 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .bw-stat span,.kpi-card .kpi-label,.pill-field label,.field-popover-hd,.colmap-hd,
 .field-g label,.refmap-role-lbl,.rc-sheet-lbl{font-size:12px;}
 .pill-field label{white-space:nowrap;}
+
+/* Data Overview · Summary by Location (Sediment) */
+.locsum{background:var(--white);border:1px solid var(--border);border-radius:var(--rm);box-shadow:var(--sh-s);margin-bottom:16px;}
+.locsum-hd{display:flex;align-items:center;gap:12px;padding:10px 14px;flex-wrap:wrap;}
+.locsum-toggle{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:0;font:inherit;color:var(--text);cursor:pointer;font-size:14px;}
+.locsum-toggle svg{width:14px;height:14px;transition:transform .15s;}
+.locsum.folded .locsum-toggle svg{transform:rotate(-90deg);}
+.locsum.folded .locsum-body{display:none;}
+.locsum-meta{font-size:12px;color:var(--text3);}
+.locsum-body{border-top:1px solid var(--border);}
+.locsum-note{margin:10px 14px 0;font-size:12.5px;color:var(--text2);}
+.locsum-table{min-width:880px;}
+.locsum-table th{text-transform:none;letter-spacing:0;font-size:12.5px;padding:8px 12px;}
+.locsum-table{table-layout:auto;}
+.locsum-table th,.locsum-table td{text-align:left!important;}
+.locsum-table td{white-space:normal;vertical-align:top;padding:9px 12px;line-height:1.45;font-size:13px;}
+.locsum-table td.locsum-n{font-family:var(--mono);color:var(--text);width:1%;white-space:nowrap;}
+.locsum-table td.locsum-n .locsum-sub{font-family:var(--font);white-space:normal;min-width:110px;max-width:170px;}
+.locsum-table td.locsum-yr{white-space:nowrap;width:1%;}
+.locsum-table td.locsum-stdc{min-width:190px;}
+.locsum-legend{margin:8px 14px 10px;font-size:11.5px;color:var(--text3);}
+.locsum-table tr.row-exceed td:first-child{box-shadow:inset 3px 0 0 var(--red);}
+.locsum-loc{font-weight:700;color:var(--text);white-space:nowrap;}
+.locsum-sub{display:block;font-size:11.5px;color:var(--text3);font-family:inherit;font-weight:400;}
+.locsum-std{display:flex;flex-direction:column;margin-bottom:4px;}
+.locsum-std span:first-child{color:var(--text);}
+.locsum-exn{margin-bottom:6px;}
+.locsum-ex{margin-bottom:7px;}
+.locsum-ex b{color:var(--text);}
+.locsum-sts{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;}
+.locsum-st{font-size:11.5px;background:var(--red-l);color:var(--red);border-radius:6px;padding:1px 7px;white-space:nowrap;}
+.locsum-st i{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;}
+.locsum-st.mild{background:var(--amber-l);color:var(--amber);}
+.locsum-st em{font-style:normal;opacity:.75;}
+
+/* Standards tab · ready-made sediment guideline set */
+.std-preset{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--white);border:1px solid var(--border);border-radius:var(--rm);box-shadow:var(--sh-s);padding:12px 16px;margin-bottom:14px;}
+.std-preset-txt{display:flex;flex-direction:column;gap:2px;flex:1 1 320px;font-size:13px;color:var(--text);}
+.std-preset-txt span{font-size:12px;color:var(--text3);}
+.std-preset-msg{flex-basis:100%;font-size:12.5px;color:var(--text2);}
+.std-preset-msg:empty{display:none;}
