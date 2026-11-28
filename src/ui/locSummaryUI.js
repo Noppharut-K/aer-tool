@@ -9,6 +9,8 @@ import { LANG } from '../utils/lang.js';
 import { getState } from '../core/state.js';
 import { getLocationOverview } from '../core/report.js';
 import { fmtVal } from '../core/analysis.js';
+import { TYPE_CFG } from '../core/standards.js';
+import { filterText } from './overviewFilter.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FOLD_KEY = t => 'aer-locsum-fold-' + t;
@@ -65,32 +67,18 @@ export function locSummarySheets(t, isEN, rows) {
   };
 }
 
-export function renderLocSummary(t, rows) {
-  const el = document.getElementById(`${t}-locsum`);
-  if (!el) return;
-  const state = getState(t);
-  if (!LOCSUM_TYPES.includes(t) || !state.analyzed || !state.rows.length) { el.innerHTML = ''; return; }
-  const isEN = LANG === 'en';
-  const list = getLocationOverview(t, rows);
-  if (!list.length) {
-    el.innerHTML = `<div class="locsum"><div class="locsum-hd"><b>${isEN ? 'Summary by Location' : 'สรุปราย Location'}</b>
-      <span class="locsum-meta">${isEN ? 'Nothing matches the filter — pick at least one year and one location.' : 'ไม่มีข้อมูลตามตัวกรอง — เลือกอย่างน้อย 1 ปี และ 1 Location'}</span></div></div>`;
-    return;
-  }
-  const isFolded = folded(t);
-  const nEx = list.filter(L => L.exceeding.length).length;
-  const anyStd = list.some(L => L.withStd);
+const TX = isEN => ({
+  title: isEN ? 'Summary by Location' : 'สรุปราย Location',
+  empty: isEN ? 'Nothing matches the filter — pick at least one year and one location.' : 'ไม่มีข้อมูลตามตัวกรอง — เลือกอย่างน้อย 1 ปี และ 1 Location',
+  noStd: isEN ? 'No standards set yet — add them in the Standards tab to see which parameters exceed.' : 'ยังไม่ได้ตั้งมาตรฐาน — เพิ่มได้ที่แท็บ "มาตรฐานอ้างอิง" แล้วตารางนี้จะบอกว่า parameter ไหนเกินที่ Station ใด',
+  legend: isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น',
+});
 
-  const head = `<div class="locsum-hd">
-      <button type="button" class="locsum-toggle" aria-expanded="${!isFolded}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
-        <b>${isEN ? 'Summary by Location' : 'สรุปราย Location'}</b>
-      </button>
-      <span class="locsum-meta">${list.length} Location${anyStd ? ' · ' + (isEN ? `${nEx} with exceedances` : `เกินมาตรฐาน ${nEx} Location`) : ''}</span>
-    </div>`;
-
+/** The summary table, shared by the card and the PDF. `full` lists every
+    station name instead of cutting the list at 8. */
+function tableHtml(list, isEN, full) {
   const rowsHtml = list.map(L => {
-    const stList = L.stations.length > 8 ? L.stations.slice(0, 8).join(', ') + ' …' : L.stations.join(', ');
+    const stList = !full && L.stations.length > 8 ? L.stations.slice(0, 8).join(', ') + ' …' : L.stations.join(', ');
     const stds = L.standards.length
       ? L.standards.map(s => `<div class="locsum-std"><span>${esc(stdName(s, isEN))}</span><span class="locsum-sub">${s.params.length} parameter</span></div>`).join('')
       : `<span class="locsum-sub">${isEN ? 'No standard set' : 'ยังไม่ได้ตั้งมาตรฐาน'}</span>`;
@@ -108,17 +96,46 @@ export function renderLocSummary(t, rows) {
       <td class="locsum-n">${L.stations.length}<div class="locsum-sub" title="${esc(L.stations.join(', '))}">${esc(stList)}</div></td>
       <td class="locsum-n">${L.params.length}<div class="locsum-sub">${isEN ? `${L.withStd} with a standard` : `มีมาตรฐาน ${L.withStd}`}</div></td>
       <td class="locsum-stdc">${stds}</td>
-      <td>${ex}</td>
+      <td class="locsum-exc-col">${ex}</td>
     </tr>`;
   }).join('');
+  return `<table class="report-table locsum-table">
+    <thead><tr><th>Location</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>`;
+}
+
+export function renderLocSummary(t, rows) {
+  const el = document.getElementById(`${t}-locsum`);
+  if (!el) return;
+  const state = getState(t);
+  if (!LOCSUM_TYPES.includes(t) || !state.analyzed || !state.rows.length) { el.innerHTML = ''; return; }
+  const isEN = LANG === 'en';
+  const T = TX(isEN);
+  const list = getLocationOverview(t, rows);
+  if (!list.length) {
+    el.innerHTML = `<div class="locsum"><div class="locsum-hd"><b>${T.title}</b>
+      <span class="locsum-meta">${T.empty}</span></div></div>`;
+    return;
+  }
+  const isFolded = folded(t);
+  const nEx = list.filter(L => L.exceeding.length).length;
+  const anyStd = list.some(L => L.withStd);
+
+  const head = `<div class="locsum-hd">
+      <button type="button" class="locsum-toggle" aria-expanded="${!isFolded}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+        <b>${T.title}</b>
+      </button>
+      <span class="locsum-meta">${list.length} Location${anyStd ? ' · ' + (isEN ? `${nEx} with exceedances` : `เกินมาตรฐาน ${nEx} Location`) : ''}</span>
+      <button type="button" class="btn locsum-pdf" title="${isEN ? 'Print this summary or save it as PDF (A4 landscape)' : 'พิมพ์หรือบันทึกสรุปนี้เป็น PDF (A4 แนวนอน)'}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 18 15 15"/></svg>PDF</button>
+    </div>`;
 
   el.innerHTML = `<div class="locsum${isFolded ? ' folded' : ''}">${head}
-    <div class="locsum-body">${anyStd ? '' : `<p class="locsum-note">${isEN ? 'No standards set yet — add them in the Standards tab to see which parameters exceed.' : 'ยังไม่ได้ตั้งมาตรฐาน — เพิ่มได้ที่แท็บ "มาตรฐานอ้างอิง" แล้วตารางนี้จะบอกว่า parameter ไหนเกินที่ Station ใด'}</p>`}
-      <div class="table-scroll"><table class="report-table locsum-table">
-        <thead><tr><th>Location</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th></tr></thead>
-        <tbody>${rowsHtml}</tbody>
-      </table></div>
-      ${anyStd ? `<p class="locsum-legend">${isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น'}</p>` : ''}
+    <div class="locsum-body">${anyStd ? '' : `<p class="locsum-note">${T.noStd}</p>`}
+      <div class="table-scroll">${tableHtml(list, isEN, false)}</div>
+      ${anyStd ? `<p class="locsum-legend">${T.legend}</p>` : ''}
     </div></div>`;
 
   el.querySelector('.locsum-toggle').addEventListener('click', () => {
@@ -127,4 +144,100 @@ export function renderLocSummary(t, rows) {
     el.querySelector('.locsum').classList.toggle('folded', nowFolded);
     el.querySelector('.locsum-toggle').setAttribute('aria-expanded', String(!nowFolded));
   });
+  el.querySelector('.locsum-pdf').addEventListener('click', () => printLocSummary(t, rows));
+}
+
+/* ── PDF: a standalone A4-landscape page printed from a hidden iframe, so the
+   browser's "Save as PDF" gets just this summary (real text, Thai fonts),
+   always light, with the chip colours kept. ── */
+const PRINT_CSS = `
+@page{size:A4 landscape;margin:10mm 10mm 12mm;}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+html,body{margin:0;background:#fff;color:#1a1d27;font-family:'Sarabun',sans-serif;font-size:12px;}
+body.en{font-family:'IBM Plex Sans','Sarabun',sans-serif;}
+.pd-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid #0d7a52;padding-bottom:6px;margin-bottom:8px;}
+.pd-title{font-size:18px;font-weight:700;margin:0;color:#1a1d27;}
+.pd-title span{color:#0d7a52;}
+.pd-meta{font-size:11px;color:#6b7080;text-align:right;line-height:1.5;}
+.pd-kpi{font-size:11.5px;color:#3a3d4d;margin:0 0 6px;}
+table{width:100%;border-collapse:collapse;table-layout:auto;}
+thead{display:table-header-group;}
+th{text-align:left;font-size:11.5px;font-weight:700;color:#1a1d27;padding:5px 8px;border-bottom:1.5px solid #c8ccd6;background:#f4f5f7;}
+td{vertical-align:top;padding:6px 8px;border-bottom:1px solid #e2e4ea;line-height:1.4;color:#3a3d4d;}
+tr{break-inside:avoid;page-break-inside:avoid;}
+tr.row-exceed td:first-child{box-shadow:inset 3px 0 0 #c41a1a;}
+.locsum-loc{font-weight:700;color:#1a1d27;white-space:nowrap;}
+.locsum-yr{white-space:nowrap;}
+.locsum-n{color:#1a1d27;font-variant-numeric:tabular-nums;width:1%;}
+.locsum-n .locsum-sub{min-width:90px;max-width:150px;}
+.locsum-stdc{min-width:150px;max-width:190px;}
+.locsum-sub{display:block;font-size:10.5px;color:#6b7080;font-weight:400;}
+.locsum-std{display:flex;flex-direction:column;margin-bottom:3px;}
+.locsum-std span:first-child{color:#1a1d27;}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;}
+.chip::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;}
+.chip-ok{background:#e8f5f0;color:#0d7a52;}
+.chip-exceed{background:#fdeaea;color:#c41a1a;}
+.locsum-exn{margin-bottom:4px;}
+.locsum-ex{margin-bottom:6px;break-inside:avoid;}
+.locsum-ex b{color:#1a1d27;}
+.locsum-exc{font-size:10.5px;font-weight:600;color:#c41a1a;margin-left:3px;}
+.locsum-bystd b{font-weight:600;color:#1a1d27;}
+.locsum-sts{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;}
+.locsum-st{font-size:10.5px;background:#fdeaea;color:#c41a1a;border-radius:5px;padding:0 6px;white-space:nowrap;}
+.locsum-st i{font-style:normal;font-weight:700;}
+.locsum-st.mild{background:#fff3e0;color:#b35c00;}
+.locsum-st em{font-style:normal;opacity:.75;}
+.locsum-ov{font-size:9.5px;font-weight:600;opacity:.85;}
+.pd-note,.pd-legend{font-size:10.5px;color:#6b7080;margin:8px 0 0;line-height:1.5;}
+`;
+
+export function printLocSummary(t, rows) {
+  const isEN = LANG === 'en';
+  const T = TX(isEN);
+  const list = getLocationOverview(t, rows);
+  if (!list.length) return;
+  const nEx = list.filter(L => L.exceeding.length).length;
+  const anyStd = list.some(L => L.withStd);
+  const typeName = TYPE_CFG[t]?.name || t;
+  const fileName = document.getElementById(`${t}-file-name`)?.textContent.trim() || '';
+  const flt = filterText(t, isEN);
+  const today = new Date().toISOString().slice(0, 10);
+  const docTitle = `${typeName}_${isEN ? 'Location_summary' : 'สรุปราย_Location'}_${today}`;
+  const html = `<!doctype html><html lang="${isEN ? 'en' : 'th'}"><head><meta charset="utf-8"><title>${esc(docTitle)}</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+    <style>${PRINT_CSS}</style></head><body class="${isEN ? 'en' : ''}">
+    <div class="pd-head">
+      <h1 class="pd-title">${T.title} <span>· ${esc(typeName)}</span></h1>
+      <div class="pd-meta">${fileName ? esc(fileName) + '<br>' : ''}${flt ? esc(flt) + '<br>' : ''}${isEN ? 'Printed' : 'พิมพ์เมื่อ'} ${today}</div>
+    </div>
+    <p class="pd-kpi">${list.length} Location${anyStd ? ' · ' + (isEN ? `${nEx} with exceedances` : `เกินมาตรฐาน ${nEx} Location`) : ''}</p>
+    ${anyStd ? '' : `<p class="pd-note">${T.noStd}</p>`}
+    ${tableHtml(list, isEN, true)}
+    ${anyStd ? `<p class="pd-legend">${T.legend}</p>` : ''}
+  </body></html>`;
+
+  document.getElementById('locsum-print-frame')?.remove();
+  const fr = document.createElement('iframe');
+  fr.id = 'locsum-print-frame';
+  fr.setAttribute('aria-hidden', 'true');
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  document.body.appendChild(fr);
+  const doc = fr.contentDocument;
+  doc.open(); doc.write(html); doc.close();
+  const oldTitle = document.title;
+  const go = () => {
+    /* Chrome names the PDF after the top page's title */
+    document.title = docTitle;
+    const restore = () => { document.title = oldTitle; };
+    fr.contentWindow.addEventListener('afterprint', restore, { once: true });
+    fr.contentWindow.focus();
+    fr.contentWindow.print();
+    setTimeout(restore, 1000);
+  };
+  /* wait for the web fonts (Thai) so the PDF does not fall back to a system font */
+  const ready = () => (doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve());
+  const timeout = new Promise(r => setTimeout(r, 2500));
+  const onLoad = new Promise(r => { if (doc.readyState === 'complete') r(); else fr.addEventListener('load', r, { once: true }); });
+  onLoad.then(() => Promise.race([ready(), timeout])).then(go);
 }

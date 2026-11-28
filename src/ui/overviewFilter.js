@@ -31,6 +31,17 @@ export function filteredRows(t) {
   return rows.filter(r => (!yr || yr.has(String(r.yr))) && (!loc || loc.has(String(r.loc))));
 }
 
+/** "Year: 2023 · Location: Loc-A, Loc-B" for print headers, or '' when nothing is filtered */
+export function filterText(t, isEN) {
+  const f = FLT[t];
+  if (!OVF_TYPES.includes(t) || !f || !isFiltered(t)) return '';
+  return FIELDS.map(F => {
+    const pick = f.pick[F.k];
+    const txt = !pick ? (isEN ? 'All' : 'ทั้งหมด') : f.vals[F.k].filter(v => pick.has(v)).join(', ') || (isEN ? 'None' : 'ไม่ได้เลือก');
+    return (isEN ? F.en : F.th) + ': ' + txt;
+  }).join(' · ');
+}
+
 /** True while some year or location is left out */
 export function isFiltered(t) {
   const f = FLT[t];
