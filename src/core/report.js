@@ -228,6 +228,7 @@ export function getLocationOverview(t, rows = getState(t).rows) {
     });
     const exceeding = [...exMap.values()].sort((a, b) => natural(a.pk, b.pk)).map(e => ({
       pk: e.pk, unit: e.unit,
+      measured: new Set(lr.filter(r => r.pk === e.pk && r.st != null).map(r => r.st)).size, // stations that sampled it
       stds: getStandardsFor(t, e.pk).filter(s => e.stds.has((s.source || '') + '\u0001' + (s.tier || ''))), // least → most severe
       stations: [...e.stations.values()].sort((a, b) => natural(a.st, b.st))
         .map(s => ({ st: s.st, val: s.val, tier: s.tier, severe: s.severe !== false, years: [...s.years].filter(y => y != null).sort((a, b) => a - b) })),

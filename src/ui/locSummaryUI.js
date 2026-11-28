@@ -23,14 +23,40 @@ function stdName(s, isEN) {
 }
 const limitText = (s, isEN) => (s.direction === 'min' ? (isEN ? '≥ ' : 'ไม่ต่ำกว่า ') : (isEN ? '≤ ' : 'ไม่เกิน ')) + s.value + (s.unit ? ' ' + s.unit : '');
 
-/** Plain-text lines of one Location, shared by the card and the Excel sheet */
-export function locSummaryRows(t, isEN, rows) {
-  return getLocationOverview(t, rows).map(L => ({
-    L,
-    stdText: L.standards.map(s => stdName(s, isEN) + ' (' + s.params.length + ' parameter)').join('; '),
-    exText: L.exceeding.map(e => e.pk + ' [' + e.stds.map(s => stdName(s, isEN) + ' ' + limitText(s, isEN)).join(', ') + ']: ' +
-      e.stations.map(s => s.st + ' ' + fmtVal(s.val) + (s.tier ? ' ' + s.tier : '') + (s.years.length ? ' (' + s.years.join(', ') + ')' : '')).join(', ')).join('; '),
+/** "exceeds at 4 of 10 stations" for one parameter of a Location */
+const exCount = (e, isEN) => isEN ? `over at ${e.stations.length} of ${e.measured} stations` : `เกิน ${e.stations.length} จาก ${e.measured} Station`;
+
+/** Excel sheets for Export: an overview row per Location (like the card) and
+    a detail table with one row per Location × parameter × exceeding station,
+    so the team can sort and filter it. Values stay numbers. */
+export function locSummarySheets(t, isEN, rows) {
+  const list = getLocationOverview(t, rows);
+  const H = isEN
+    ? { loc: 'Location', yr: 'Years', nst: 'Stations', st: 'Station list', np: 'Parameters', ws: 'With a standard', std: 'Standards used', nex: 'Exceeding parameters', ex: 'Which parameters' }
+    : { loc: 'Location', yr: 'ปี', nst: 'จำนวน Station', st: 'Station', np: 'จำนวน Parameter', ws: 'มีมาตรฐาน', std: 'มาตรฐานที่ใช้', nex: 'จำนวน Parameter ที่เกิน', ex: 'Parameter ที่เกิน' };
+  const overview = list.map(L => ({
+    [H.loc]: L.loc, [H.yr]: yearsText(L.years), [H.nst]: L.stations.length, [H.st]: L.stations.join(', '),
+    [H.np]: L.params.length, [H.ws]: L.withStd,
+    [H.std]: L.standards.map(s => stdName(s, isEN) + ' (' + s.params.length + ' parameter)').join('; ') || (isEN ? 'No standard set' : 'ยังไม่ได้ตั้งมาตรฐาน'),
+    [H.nex]: L.withStd ? L.exceeding.length : '',
+    [H.ex]: !L.withStd ? '' : L.exceeding.length ? L.exceeding.map(e => e.pk + ' (' + exCount(e, isEN) + ')').join(', ') : (isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'),
   }));
+  const D = isEN
+    ? { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'Highest value', unit: 'Unit', tier: 'Exceeded level', lim: 'Limit', src: 'Standard', yrs: 'Years exceeded', of: 'Years sampled' }
+    : { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'ค่าที่เกินสูงสุด', unit: 'หน่วย', tier: 'เกินระดับ', lim: 'เกณฑ์', src: 'มาตรฐาน', yrs: 'ปีที่เกิน', of: 'ปีที่เก็บตัวอย่าง' };
+  const detail = [];
+  list.forEach(L => L.exceeding.forEach(e => e.stations.forEach(s => {
+    const std = e.stds.find(x => (x.tier || '') === (s.tier || '')) || e.stds[e.stds.length - 1];
+    detail.push({
+      [D.loc]: L.loc, [D.pk]: e.pk, [D.st]: s.st, [D.val]: s.val, [D.unit]: e.unit || std?.unit || '',
+      [D.tier]: s.tier || '', [D.lim]: std ? limitText(std, isEN) : '', [D.src]: std?.source || '',
+      [D.yrs]: s.years.join(', '), [D.of]: yearsText(L.years),
+    });
+  })));
+  return {
+    overview, overviewCols: [14, 16, 12, 40, 14, 10, 60, 12, 40],
+    detail, detailCols: [14, 18, 12, 14, 8, 10, 18, 28, 22, 16],
+  };
 }
 
 export function renderLocSummary(t, rows) {
@@ -66,7 +92,7 @@ export function renderLocSummary(t, rows) {
     if (!L.withStd) ex = `<span class="locsum-sub">—</span>`;
     else if (!L.exceeding.length) ex = `<span class="chip chip-ok">${isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'}</span>`;
     else ex = `<div class="locsum-exn"><span class="chip chip-exceed">${isEN ? `${L.exceeding.length} parameter(s)` : `เกิน ${L.exceeding.length} parameter`}</span></div>` +
-      L.exceeding.map(e => `<div class="locsum-ex"><b>${esc(e.pk)}</b>` +
+      L.exceeding.map(e => `<div class="locsum-ex"><b>${esc(e.pk)}</b> <span class="locsum-exc">${esc(exCount(e, isEN))}</span>` +
         `<span class="locsum-sub">${e.stds.map(s => esc(stdName(s, isEN)) + ' ' + esc(limitText(s, isEN))).join(' / ')}</span>` +
         `<div class="locsum-sts">${e.stations.map(s => `<span class="locsum-st${s.severe ? '' : ' mild'}" title="${esc(s.st)}${s.tier ? ' · ' + esc(s.tier) : ''} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}">${esc(s.st)} <i>${fmtVal(s.val)}</i>${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`).join('')}</div></div>`).join('');
     return `<tr${L.exceeding.length ? ' class="row-exceed"' : ''}>
