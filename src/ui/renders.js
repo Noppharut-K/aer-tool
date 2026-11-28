@@ -8,6 +8,7 @@ import { getState, getParamCols, getStandardsFor } from '../core/state.js';
 import { calcStat, computeOutlierStats, fmtVal, worstTierAmong } from '../core/analysis.js';
 import { wireSearch, wirePagination } from './tableControls.js';
 import { renderLocSummary } from './locSummaryUI.js';
+import { renderOverviewFilter, filteredRows } from './overviewFilter.js';
 
 function escHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -42,22 +43,26 @@ export function renderDashboard(t) {
         : (isEN ? 'Upload a wide-format Excel file or load the demo dataset to start.' : 'กรุณาอัปโหลดไฟล์ Excel หรือกด "ทดลอง Demo" เพื่อเริ่มต้นใช้งาน')}</p>
     </div>`;
     document.getElementById(`${t}-kpi-strip`).innerHTML = '';
+    renderOverviewFilter(t, () => renderDashboard(t));
     renderLocSummary(t);
     return;
   }
   body.classList.remove('is-empty');
-  renderLocSummary(t);
+  /* Year / Location filter (Sediment): everything below reads the picked rows */
+  renderOverviewFilter(t, () => renderDashboard(t));
+  const rows = filteredRows(t);
+  renderLocSummary(t, rows);
 
   const dims = checkedFields(t);
   const zThreshold = parseFloat(document.getElementById(`${t}-outlier`)?.value) || 0;
-  const groups = buildGroups(state.rows, dims);
+  const groups = buildGroups(rows, dims);
 
   const searchEl = document.getElementById(`${t}-search`);
   wireSearch(searchEl, groups,
     (g, q) => g.pk.toLowerCase().includes(q) || dims.some(d => String(g.dims[d] ?? '').toLowerCase().includes(q)),
     filtered => {
       renderTable(t, tableCard, filtered, dims, zThreshold);
-      renderKPIs(t, filtered, zThreshold);
+      renderKPIs(t, filtered, zThreshold, rows);
     }
   );
 }
@@ -76,10 +81,8 @@ function updateFieldSummary(t) {
     always exactly the sum of what's visible in the table (e.g. grouping
     by Station turns "Exceeding" into a count of exceeding Parameter+
     Station combinations, matching the breakdown the user is looking at). */
-function renderKPIs(t, groups, zThreshold) {
+function renderKPIs(t, groups, zThreshold, rows = getState(t).rows) {
   const isEN = LANG === 'en';
-  const state = getState(t);
-  const rows = state.rows;
 
   const stations = new Set(rows.map(r => r.st)).size;
   const parameters = new Set(rows.map(r => r.pk)).size;

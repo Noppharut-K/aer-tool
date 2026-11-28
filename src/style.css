@@ -1130,3 +1130,23 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .std-preset-txt span{font-size:12px;color:var(--text3);}
 .std-preset-msg{flex-basis:100%;font-size:12.5px;color:var(--text2);}
 .std-preset-msg:empty{display:none;}
+
+/* Data Overview · Year / Location filter (Sediment) */
+.ovf-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+.ovf-title{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--text2);}
+.ovf-title svg{width:14px;height:14px;}
+.ovf-btn{gap:5px;}
+.ovf-btn b{font-weight:700;color:var(--text);max-width:220px;overflow:hidden;text-overflow:ellipsis;}
+.ovf-btn.on{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-deep);}
+.ovf-btn.on b{color:var(--accent-deep);}
+.ovf-pop{width:250px;}
+.ovf-q{margin-bottom:6px;}
+.ovf-acts{display:flex;gap:14px;margin:0 2px 6px;}
+.ovf-acts button{background:none;border:0;padding:0;font:inherit;font-size:12px;color:var(--accent-deep);cursor:pointer;}
+.ovf-acts button:hover{text-decoration:underline;}
+.ovf-list{max-height:260px;overflow-y:auto;}
+.ovf-list label[hidden]{display:none;}
+.ovf-list input{accent-color:var(--accent);margin:0;width:15px;height:15px;flex:none;}
+.ovf-empty{padding:6px 4px;font-size:12px;color:var(--text3);}
+.ovf-reset{background:none;border:0;padding:0;font:inherit;font-size:12.5px;color:var(--accent-deep);cursor:pointer;text-decoration:underline;}
+.ovf-note{font-size:11.5px;color:var(--text3);}

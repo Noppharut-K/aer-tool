@@ -190,8 +190,7 @@ const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeri
     (by source and tier), and every parameter that exceeded one, with the
     stations and years where it did. Reads the same sc_status / sc_tier the
     dashboard table colours by, so the two never disagree. */
-export function getLocationOverview(t) {
-  const rows = getState(t).rows;
+export function getLocationOverview(t, rows = getState(t).rows) {
   const locs = [...new Set(rows.map(r => r.loc))].filter(k => k != null).sort(natural);
   return locs.map(loc => {
     const lr = rows.filter(r => r.loc === loc);

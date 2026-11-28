@@ -24,8 +24,8 @@ function stdName(s, isEN) {
 const limitText = (s, isEN) => (s.direction === 'min' ? (isEN ? '≥ ' : 'ไม่ต่ำกว่า ') : (isEN ? '≤ ' : 'ไม่เกิน ')) + s.value + (s.unit ? ' ' + s.unit : '');
 
 /** Plain-text lines of one Location, shared by the card and the Excel sheet */
-export function locSummaryRows(t, isEN) {
-  return getLocationOverview(t).map(L => ({
+export function locSummaryRows(t, isEN, rows) {
+  return getLocationOverview(t, rows).map(L => ({
     L,
     stdText: L.standards.map(s => stdName(s, isEN) + ' (' + s.params.length + ' parameter)').join('; '),
     exText: L.exceeding.map(e => e.pk + ' [' + e.stds.map(s => stdName(s, isEN) + ' ' + limitText(s, isEN)).join(', ') + ']: ' +
@@ -33,13 +33,18 @@ export function locSummaryRows(t, isEN) {
   }));
 }
 
-export function renderLocSummary(t) {
+export function renderLocSummary(t, rows) {
   const el = document.getElementById(`${t}-locsum`);
   if (!el) return;
   const state = getState(t);
   if (!LOCSUM_TYPES.includes(t) || !state.analyzed || !state.rows.length) { el.innerHTML = ''; return; }
   const isEN = LANG === 'en';
-  const list = getLocationOverview(t);
+  const list = getLocationOverview(t, rows);
+  if (!list.length) {
+    el.innerHTML = `<div class="locsum"><div class="locsum-hd"><b>${isEN ? 'Summary by Location' : 'สรุปราย Location'}</b>
+      <span class="locsum-meta">${isEN ? 'Nothing matches the filter — pick at least one year and one location.' : 'ไม่มีข้อมูลตามตัวกรอง — เลือกอย่างน้อย 1 ปี และ 1 Location'}</span></div></div>`;
+    return;
+  }
   const isFolded = folded(t);
   const nEx = list.filter(L => L.exceeding.length).length;
   const anyStd = list.some(L => L.withStd);

@@ -6,6 +6,7 @@ import { LANG } from '../utils/lang.js';
 import { getState, getStandards } from '../core/state.js';
 import { TYPE_CFG } from '../core/standards.js';
 import { LOCSUM_TYPES, locSummaryRows } from './locSummaryUI.js';
+import { filteredRows } from './overviewFilter.js';
 
 const CORE_HEADERS = ['Year', 'Project', 'Location', 'Station', 'N_UTM', 'E_UTM', 'Direction from platform'];
 
@@ -41,7 +42,8 @@ export function doExport(t) {
   if (!state.analyzed || !state.rows.length) return;
   const isEN = LANG === 'en';
   const cfg = TYPE_CFG[t];
-  const rows = state.rows.map(r => ({
+  /* Year / Location filter on Data Overview (Sediment) applies to the export too */
+  const rows = filteredRows(t).map(r => ({
     Year: r.yr, Location: r.loc, Station: r.st,
     ...(t === 'sea' ? { 'Depth level': r.wl } : {}),
     Direction: r.direction,
@@ -61,7 +63,7 @@ export function doExport(t) {
     window.XLSX.utils.book_append_sheet(wb, ws2, isEN ? 'Standards' : 'มาตรฐาน');
   }
   if (LOCSUM_TYPES.includes(t)) {
-    const sumRows = locSummaryRows(t, isEN).map(({ L, stdText, exText }) => ({
+    const sumRows = locSummaryRows(t, isEN, filteredRows(t)).map(({ L, stdText, exText }) => ({
       Location: L.loc, Years: L.years.join(', '), Stations: L.stations.length, 'Station list': L.stations.join(', '),
       Parameters: L.params.length, 'Parameters with a standard': L.withStd, 'Standards used': stdText,
       'Exceeding parameters': L.withStd ? L.exceeding.length : '', 'Exceeding details': exText,

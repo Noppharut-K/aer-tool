@@ -1,0 +1,158 @@
+/**
+ * overviewFilter.js — Year / Location filter for Data Overview (Sediment).
+ * Two dropdown checklists above the KPI strip. The picks narrow what Data
+ * Overview shows and exports: KPI strip, Summary by Location, the grouped
+ * table and Export Excel. Comparison, REF/Baseline and Report keep every
+ * year (trends need them), so they read getState(t).rows directly.
+ */
+
+import { LANG } from '../utils/lang.js';
+import { getState } from '../core/state.js';
+
+export const OVF_TYPES = ['sed'];
+
+const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* per tab: { sig, vals: {yr: [...], loc: [...]}, pick: {yr: Set|null, loc: Set|null} } — null = all */
+const FLT = {};
+const FIELDS = [
+  { k: 'yr', th: 'ปี', en: 'Year' },
+  { k: 'loc', th: 'Location', en: 'Location' },
+];
+
+/** Rows of this tab that pass the Year / Location picks */
+export function filteredRows(t) {
+  const rows = getState(t).rows;
+  const f = FLT[t];
+  if (!OVF_TYPES.includes(t) || !f) return rows;
+  const { yr, loc } = f.pick;
+  if (!yr && !loc) return rows;
+  return rows.filter(r => (!yr || yr.has(String(r.yr))) && (!loc || loc.has(String(r.loc))));
+}
+
+/** True while some year or location is left out */
+export function isFiltered(t) {
+  const f = FLT[t];
+  return !!(f && (f.pick.yr || f.pick.loc));
+}
+
+function valuesOf(t) {
+  const rows = getState(t).rows;
+  return {
+    yr: [...new Set(rows.map(r => r.yr).filter(v => v != null).map(String))].sort(natural),
+    loc: [...new Set(rows.map(r => r.loc).filter(v => v != null).map(String))].sort(natural),
+  };
+}
+
+function label(f, k, isEN) {
+  const all = f.vals[k], pick = f.pick[k];
+  if (!pick) return isEN ? 'All' : 'ทั้งหมด';
+  if (!pick.size) return isEN ? 'None' : 'ไม่ได้เลือก';
+  const chosen = all.filter(v => pick.has(v));
+  return chosen.length <= 2 ? chosen.join(', ') : (isEN ? `${chosen.length} of ${all.length}` : `${chosen.length} จาก ${all.length}`);
+}
+
+/** Draw the filter bar (once per dataset — later calls only refresh labels,
+    so an open dropdown stays open while the page below re-renders). */
+export function renderOverviewFilter(t, onChange) {
+  const el = document.getElementById(`${t}-ovf`);
+  if (!el) return;
+  const state = getState(t);
+  if (!OVF_TYPES.includes(t) || !state.analyzed || !state.rows.length) { el.innerHTML = ''; return; }
+  const isEN = LANG === 'en';
+  const vals = valuesOf(t);
+  const sig = JSON.stringify(vals);
+  let f = FLT[t];
+  if (!f || f.sig !== sig) {
+    /* new data: keep picks that still exist, drop the rest */
+    const keep = k => {
+      const old = f && f.pick[k];
+      if (!old) return null;
+      const s = new Set(vals[k].filter(v => old.has(v)));
+      return s.size === vals[k].length ? null : s;
+    };
+    f = FLT[t] = { sig, vals, pick: { yr: keep('yr'), loc: keep('loc') } };
+    el.innerHTML = '';
+  }
+  if (el.firstChild && el.dataset.lang === LANG) { refreshLabels(t); return; }
+  el.dataset.lang = LANG;
+
+  el.innerHTML = `<div class="ovf-bar">
+    <span class="ovf-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5 22 3"/></svg>${isEN ? 'Filter' : 'ตัวกรอง'}</span>
+    ${FIELDS.map(F => `<div class="field-picker ovf-field" data-k="${F.k}">
+      <button type="button" class="btn ovf-btn" aria-haspopup="true" aria-expanded="false">${isEN ? F.en : F.th}: <b class="ovf-val"></b>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:11px;height:11px"><polyline points="6 9 12 15 18 9"/></svg></button>
+      <div class="field-popover ovf-pop">
+        ${f.vals[F.k].length > 6 ? `<input type="search" class="ovf-q" placeholder="${isEN ? 'Search…' : 'ค้นหา…'}" autocomplete="off">` : ''}
+        <div class="ovf-acts"><button type="button" data-act="all">${isEN ? 'Select all' : 'เลือกทั้งหมด'}</button><button type="button" data-act="none">${isEN ? 'Clear' : 'ล้าง'}</button></div>
+        <div class="ovf-list" role="group" aria-label="${isEN ? F.en : F.th}">
+          ${f.vals[F.k].map(v => `<label><input type="checkbox" value="${esc(v)}"> <span>${esc(v)}</span></label>`).join('')}
+          <div class="ovf-empty" hidden>${isEN ? 'No match' : 'ไม่พบ'}</div>
+        </div>
+      </div>
+    </div>`).join('')}
+    <button type="button" class="ovf-reset" hidden>${isEN ? 'Show everything' : 'ล้างตัวกรอง'}</button>
+    <span class="ovf-note" hidden>${isEN ? 'Comparison, REF/Baseline and Report still use every year and location.' : 'แท็บเปรียบเทียบ, REF/Baseline และรายงาน ยังใช้ข้อมูลทุกปีทุก Location'}</span>
+  </div>`;
+
+  const apply = () => { refreshLabels(t); onChange(); };
+  el.querySelectorAll('.ovf-field').forEach(box => {
+    const k = box.dataset.k, btn = box.querySelector('.ovf-btn'), pop = box.querySelector('.ovf-pop');
+    const boxes = () => [...pop.querySelectorAll('.ovf-list input')];
+    const setPick = () => {
+      const on = boxes().filter(cb => cb.checked).map(cb => cb.value);
+      FLT[t].pick[k] = on.length === FLT[t].vals[k].length ? null : new Set(on);
+      apply();
+    };
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = !pop.classList.contains('open');
+      el.querySelectorAll('.ovf-pop.open').forEach(p => { p.classList.remove('open'); p.previousElementSibling.setAttribute('aria-expanded', 'false'); });
+      pop.classList.toggle('open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) pop.querySelector('.ovf-q')?.focus();
+    });
+    pop.addEventListener('change', e => { if (e.target.matches('.ovf-list input')) setPick(); });
+    pop.addEventListener('click', e => {
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      boxes().filter(cb => !cb.parentElement.hidden).forEach(cb => { cb.checked = a.dataset.act === 'all'; });
+      setPick();
+    });
+    const q = pop.querySelector('.ovf-q');
+    if (q) q.addEventListener('input', () => {
+      const s = q.value.trim().toLowerCase();
+      boxes().forEach(cb => { cb.parentElement.hidden = !!s && !cb.value.toLowerCase().includes(s); });
+      pop.querySelector('.ovf-empty').hidden = boxes().some(cb => !cb.parentElement.hidden);
+    });
+  });
+  el.querySelector('.ovf-reset').addEventListener('click', () => { FLT[t].pick = { yr: null, loc: null }; apply(); });
+  refreshLabels(t);
+}
+
+function refreshLabels(t) {
+  const el = document.getElementById(`${t}-ovf`), f = FLT[t];
+  if (!el || !f) return;
+  const isEN = LANG === 'en';
+  el.querySelectorAll('.ovf-field').forEach(box => {
+    const k = box.dataset.k;
+    box.querySelector('.ovf-val').textContent = label(f, k, isEN);
+    box.querySelector('.ovf-btn').classList.toggle('on', !!f.pick[k]);
+    box.querySelectorAll('.ovf-list input').forEach(cb => { cb.checked = !f.pick[k] || f.pick[k].has(cb.value); });
+  });
+  const on = isFiltered(t);
+  el.querySelector('.ovf-reset').hidden = !on;
+  el.querySelector('.ovf-note').hidden = !on;
+}
+
+/* close an open dropdown on an outside click or Escape (registered once) */
+document.addEventListener('click', e => {
+  document.querySelectorAll('.ovf-pop.open').forEach(p => {
+    if (!p.closest('.ovf-field').contains(e.target)) { p.classList.remove('open'); p.previousElementSibling.setAttribute('aria-expanded', 'false'); }
+  });
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.ovf-pop.open').forEach(p => { p.classList.remove('open'); p.previousElementSibling.setAttribute('aria-expanded', 'false'); p.previousElementSibling.focus(); });
+});
