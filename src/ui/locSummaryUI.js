@@ -46,8 +46,8 @@ export function locSummarySheets(t, isEN, rows) {
     [H.ex]: !L.withStd ? '' : L.exceeding.length ? L.exceeding.map(e => e.pk + ' (' + exCount(e, isEN) + ': ' + byStdText(e, isEN) + ')').join('; ') : (isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'),
   }));
   const D = isEN
-    ? { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'Highest value', unit: 'Unit', tier: 'Over which standards', lim: 'Limits', src: 'Source', yrs: 'Years exceeded', of: 'Years sampled' }
-    : { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'ค่าที่เกินสูงสุด', unit: 'หน่วย', tier: 'เกินมาตรฐานใด', lim: 'เกณฑ์', src: 'แหล่งมาตรฐาน', yrs: 'ปีที่เกิน', of: 'ปีที่เก็บตัวอย่าง' };
+    ? { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'Highest value', unit: 'Unit', tier: 'Highest standard exceeded', lim: 'Limit', src: 'Source', yrs: 'Years exceeded', of: 'Years sampled' }
+    : { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'ค่าที่เกินสูงสุด', unit: 'หน่วย', tier: 'เกินมาตรฐาน (ระดับสูงสุด)', lim: 'เกณฑ์', src: 'แหล่งมาตรฐาน', yrs: 'ปีที่เกิน', of: 'ปีที่เก็บตัวอย่าง' };
   const detail = [];
   list.forEach(L => L.exceeding.forEach(e => e.stations.forEach(s => {
     const over = s.over.length ? s.over : e.stds.slice(-1);
@@ -118,7 +118,7 @@ export function renderLocSummary(t, rows) {
         <thead><tr><th>Location</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table></div>
-      ${anyStd ? `<p class="locsum-legend">${isEN ? 'Each station shows its worst reading and the standards it went over (e.g. SQG, ERL) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และชื่อมาตรฐานที่เกิน (เช่น SQG, ERL) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น'}</p>` : ''}
+      ${anyStd ? `<p class="locsum-legend">${isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น'}</p>` : ''}
     </div></div>`;
 
   el.querySelector('.locsum-toggle').addEventListener('click', () => {

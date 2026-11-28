@@ -218,17 +218,14 @@ export function getLocationOverview(t, rows = getState(t).rows) {
     lr.filter(r => r.sc_status === 'exceed').forEach(r => {
       const stds = getStandardsFor(t, r.pk);
       const std = stds.find(s => (s.tier || null) === (r.sc_tier ?? null)) || stds[stds.length - 1];
-      /* every standard this reading is over (same test as checkStandardTiers) */
-      const breached = stds.filter(s => s.direction === 'min' ? r.val < s.value : r.val > s.value);
-      if (!breached.length && std) breached.push(std);
-      if (!exMap.has(r.pk)) exMap.set(r.pk, { pk: r.pk, unit: r.unit, stds: new Map(), stations: new Map() });
+      if (!exMap.has(r.pk)) exMap.set(r.pk, { pk: r.pk, unit: r.unit, stations: new Map() });
       const e = exMap.get(r.pk);
-      breached.forEach(b => e.stds.set(stdKey(b), b));
-      const cur = e.stations.get(r.st) || { st: r.st, years: new Set(), val: null, dir: std?.direction || 'max', rank: -1, tier: '', over: new Set() };
+      const cur = e.stations.get(r.st) || { st: r.st, years: new Set(), val: null, dir: std?.direction || 'max', rank: -1, tier: '', std: null };
       cur.years.add(r.yr);
-      breached.forEach(b => cur.over.add(stdKey(b)));
+      /* a station counts once, under the highest standard it went over in any
+         year — going over ERM does not also count it under ERL / SQG */
       const rank = std ? stds.indexOf(std) : -1;
-      if (rank > cur.rank) { cur.rank = rank; cur.tier = std.tier || ''; cur.severe = rank === stds.length - 1; }
+      if (rank > cur.rank) { cur.rank = rank; cur.tier = std.tier || ''; cur.severe = rank === stds.length - 1; cur.std = std; }
       if (cur.val == null || (cur.dir === 'min' ? r.val < cur.val : r.val > cur.val)) cur.val = r.val;
       e.stations.set(r.st, cur);
     });
@@ -238,14 +235,15 @@ export function getLocationOverview(t, rows = getState(t).rows) {
         .map(s => ({
           st: s.st, val: s.val, tier: s.tier, severe: s.severe !== false,
           years: [...s.years].filter(y => y != null).sort((a, b) => a - b),
-          over: all.filter(x => s.over.has(stdKey(x))), // every standard this station went over
+          over: s.std ? all.filter(x => stdKey(x) === stdKey(s.std)) : [], // the highest standard it went over
         }));
+      const used = all.filter(x => stations.some(st => st.over.includes(x)));
       return {
         pk: e.pk, unit: e.unit,
         measured: new Set(lr.filter(r => r.pk === e.pk && r.st != null).map(r => r.st)).size, // stations that sampled it
-        stds: all.filter(s => e.stds.has(stdKey(s))),
-        /* how many stations went over each standard */
-        byStd: all.filter(s => e.stds.has(stdKey(s))).map(s => ({ std: s, n: stations.filter(x => x.over.includes(s)).length })),
+        stds: used,
+        /* stations per standard, each station under its highest one only (they add up to stations.length) */
+        byStd: used.map(s => ({ std: s, n: stations.filter(x => x.over.includes(s)).length })),
         stations,
       };
     });
