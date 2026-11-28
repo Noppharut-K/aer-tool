@@ -190,6 +190,8 @@ const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeri
     (by source and tier), and every parameter that exceeded one, with the
     stations and years where it did. Reads the same sc_status / sc_tier the
     dashboard table colours by, so the two never disagree. */
+const stdKey = s => (s.source || '') + '\u0001' + (s.tier || '');
+
 export function getLocationOverview(t, rows = getState(t).rows) {
   const locs = [...new Set(rows.map(r => r.loc))].filter(k => k != null).sort(natural);
   return locs.map(loc => {
@@ -216,23 +218,37 @@ export function getLocationOverview(t, rows = getState(t).rows) {
     lr.filter(r => r.sc_status === 'exceed').forEach(r => {
       const stds = getStandardsFor(t, r.pk);
       const std = stds.find(s => (s.tier || null) === (r.sc_tier ?? null)) || stds[stds.length - 1];
+      /* every standard this reading is over (same test as checkStandardTiers) */
+      const breached = stds.filter(s => s.direction === 'min' ? r.val < s.value : r.val > s.value);
+      if (!breached.length && std) breached.push(std);
       if (!exMap.has(r.pk)) exMap.set(r.pk, { pk: r.pk, unit: r.unit, stds: new Map(), stations: new Map() });
       const e = exMap.get(r.pk);
-      if (std) e.stds.set((std.source || '') + '\u0001' + (std.tier || ''), std);
-      const cur = e.stations.get(r.st) || { st: r.st, years: new Set(), val: null, dir: std?.direction || 'max', rank: -1, tier: '' };
+      breached.forEach(b => e.stds.set(stdKey(b), b));
+      const cur = e.stations.get(r.st) || { st: r.st, years: new Set(), val: null, dir: std?.direction || 'max', rank: -1, tier: '', over: new Set() };
       cur.years.add(r.yr);
+      breached.forEach(b => cur.over.add(stdKey(b)));
       const rank = std ? stds.indexOf(std) : -1;
       if (rank > cur.rank) { cur.rank = rank; cur.tier = std.tier || ''; cur.severe = rank === stds.length - 1; }
       if (cur.val == null || (cur.dir === 'min' ? r.val < cur.val : r.val > cur.val)) cur.val = r.val;
       e.stations.set(r.st, cur);
     });
-    const exceeding = [...exMap.values()].sort((a, b) => natural(a.pk, b.pk)).map(e => ({
-      pk: e.pk, unit: e.unit,
-      measured: new Set(lr.filter(r => r.pk === e.pk && r.st != null).map(r => r.st)).size, // stations that sampled it
-      stds: getStandardsFor(t, e.pk).filter(s => e.stds.has((s.source || '') + '\u0001' + (s.tier || ''))), // least → most severe
-      stations: [...e.stations.values()].sort((a, b) => natural(a.st, b.st))
-        .map(s => ({ st: s.st, val: s.val, tier: s.tier, severe: s.severe !== false, years: [...s.years].filter(y => y != null).sort((a, b) => a - b) })),
-    }));
+    const exceeding = [...exMap.values()].sort((a, b) => natural(a.pk, b.pk)).map(e => {
+      const all = getStandardsFor(t, e.pk); // least → most severe
+      const stations = [...e.stations.values()].sort((a, b) => natural(a.st, b.st))
+        .map(s => ({
+          st: s.st, val: s.val, tier: s.tier, severe: s.severe !== false,
+          years: [...s.years].filter(y => y != null).sort((a, b) => a - b),
+          over: all.filter(x => s.over.has(stdKey(x))), // every standard this station went over
+        }));
+      return {
+        pk: e.pk, unit: e.unit,
+        measured: new Set(lr.filter(r => r.pk === e.pk && r.st != null).map(r => r.st)).size, // stations that sampled it
+        stds: all.filter(s => e.stds.has(stdKey(s))),
+        /* how many stations went over each standard */
+        byStd: all.filter(s => e.stds.has(stdKey(s))).map(s => ({ std: s, n: stations.filter(x => x.over.includes(s)).length })),
+        stations,
+      };
+    });
 
     return { loc, years, stations, params, withStd, standards: [...stdMap.values()], exceeding };
   });

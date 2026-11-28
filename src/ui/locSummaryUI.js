@@ -25,6 +25,10 @@ const limitText = (s, isEN) => (s.direction === 'min' ? (isEN ? '≥ ' : 'ไม
 
 /** "exceeds at 4 of 10 stations" for one parameter of a Location */
 const exCount = (e, isEN) => isEN ? `over at ${e.stations.length} of ${e.measured} stations` : `เกิน ${e.stations.length} จาก ${e.measured} Station`;
+/** short name of a standard for chips and lists: its tier (SQG / ERL …), else its source */
+const shortStd = (s, isEN) => s.tier || s.source || (isEN ? 'Standard' : 'มาตรฐาน');
+/** "SQG 4, ERL 2" — stations over each standard */
+const byStdText = (e, isEN) => e.byStd.map(b => shortStd(b.std, isEN) + ' ' + b.n).join(', ');
 
 /** Excel sheets for Export: an overview row per Location (like the card) and
     a detail table with one row per Location × parameter × exceeding station,
@@ -39,23 +43,25 @@ export function locSummarySheets(t, isEN, rows) {
     [H.np]: L.params.length, [H.ws]: L.withStd,
     [H.std]: L.standards.map(s => stdName(s, isEN) + ' (' + s.params.length + ' parameter)').join('; ') || (isEN ? 'No standard set' : 'ยังไม่ได้ตั้งมาตรฐาน'),
     [H.nex]: L.withStd ? L.exceeding.length : '',
-    [H.ex]: !L.withStd ? '' : L.exceeding.length ? L.exceeding.map(e => e.pk + ' (' + exCount(e, isEN) + ')').join(', ') : (isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'),
+    [H.ex]: !L.withStd ? '' : L.exceeding.length ? L.exceeding.map(e => e.pk + ' (' + exCount(e, isEN) + ': ' + byStdText(e, isEN) + ')').join('; ') : (isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'),
   }));
   const D = isEN
-    ? { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'Highest value', unit: 'Unit', tier: 'Exceeded level', lim: 'Limit', src: 'Standard', yrs: 'Years exceeded', of: 'Years sampled' }
-    : { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'ค่าที่เกินสูงสุด', unit: 'หน่วย', tier: 'เกินระดับ', lim: 'เกณฑ์', src: 'มาตรฐาน', yrs: 'ปีที่เกิน', of: 'ปีที่เก็บตัวอย่าง' };
+    ? { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'Highest value', unit: 'Unit', tier: 'Over which standards', lim: 'Limits', src: 'Source', yrs: 'Years exceeded', of: 'Years sampled' }
+    : { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'ค่าที่เกินสูงสุด', unit: 'หน่วย', tier: 'เกินมาตรฐานใด', lim: 'เกณฑ์', src: 'แหล่งมาตรฐาน', yrs: 'ปีที่เกิน', of: 'ปีที่เก็บตัวอย่าง' };
   const detail = [];
   list.forEach(L => L.exceeding.forEach(e => e.stations.forEach(s => {
-    const std = e.stds.find(x => (x.tier || '') === (s.tier || '')) || e.stds[e.stds.length - 1];
+    const over = s.over.length ? s.over : e.stds.slice(-1);
     detail.push({
-      [D.loc]: L.loc, [D.pk]: e.pk, [D.st]: s.st, [D.val]: s.val, [D.unit]: e.unit || std?.unit || '',
-      [D.tier]: s.tier || '', [D.lim]: std ? limitText(std, isEN) : '', [D.src]: std?.source || '',
+      [D.loc]: L.loc, [D.pk]: e.pk, [D.st]: s.st, [D.val]: s.val, [D.unit]: e.unit || over[0]?.unit || '',
+      [D.tier]: over.map(x => shortStd(x, isEN)).join(', '),
+      [D.lim]: over.map(x => shortStd(x, isEN) + ' ' + limitText(x, isEN)).join('; '),
+      [D.src]: [...new Set(over.map(x => x.source).filter(Boolean))].join('; '),
       [D.yrs]: s.years.join(', '), [D.of]: yearsText(L.years),
     });
   })));
   return {
     overview, overviewCols: [14, 16, 12, 40, 14, 10, 60, 12, 40],
-    detail, detailCols: [14, 18, 12, 14, 8, 10, 18, 28, 22, 16],
+    detail, detailCols: [14, 18, 12, 14, 8, 16, 40, 40, 22, 16],
   };
 }
 
@@ -93,8 +99,9 @@ export function renderLocSummary(t, rows) {
     else if (!L.exceeding.length) ex = `<span class="chip chip-ok">${isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'}</span>`;
     else ex = `<div class="locsum-exn"><span class="chip chip-exceed">${isEN ? `${L.exceeding.length} parameter(s)` : `เกิน ${L.exceeding.length} parameter`}</span></div>` +
       L.exceeding.map(e => `<div class="locsum-ex"><b>${esc(e.pk)}</b> <span class="locsum-exc">${esc(exCount(e, isEN))}</span>` +
-        `<span class="locsum-sub">${e.stds.map(s => esc(stdName(s, isEN)) + ' ' + esc(limitText(s, isEN))).join(' / ')}</span>` +
-        `<div class="locsum-sts">${e.stations.map(s => `<span class="locsum-st${s.severe ? '' : ' mild'}" title="${esc(s.st)}${s.tier ? ' · ' + esc(s.tier) : ''} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}">${esc(s.st)} <i>${fmtVal(s.val)}</i>${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`).join('')}</div></div>`).join('');
+        e.byStd.map(b => `<div class="locsum-sub locsum-bystd">${esc(stdName(b.std, isEN))} ${esc(limitText(b.std, isEN))} → <b>${isEN ? `${b.n} station${b.n > 1 ? 's' : ''}` : `เกิน ${b.n} Station`}</b></div>`).join('') +
+        `<div class="locsum-sts">${e.stations.map(s => { const ov = s.over.map(x => shortStd(x, isEN)).join(', ');
+          return `<span class="locsum-st${s.severe ? '' : ' mild'}" title="${esc(s.st)} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${ov ? ' · ' + (isEN ? 'over ' : 'เกิน ') + esc(ov) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}">${esc(s.st)} <i>${fmtVal(s.val)}</i>${ov ? ` <span class="locsum-ov">${esc(ov)}</span>` : ''}${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`; }).join('')}</div></div>`).join('');
     return `<tr${L.exceeding.length ? ' class="row-exceed"' : ''}>
       <td class="locsum-loc">${esc(L.loc)}</td>
       <td class="locsum-yr">${esc(yearsText(L.years))}</td>
@@ -111,7 +118,7 @@ export function renderLocSummary(t, rows) {
         <thead><tr><th>Location</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table></div>
-      ${anyStd ? `<p class="locsum-legend">${isEN ? 'Each station shows its worst reading · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น'}</p>` : ''}
+      ${anyStd ? `<p class="locsum-legend">${isEN ? 'Each station shows its worst reading and the standards it went over (e.g. SQG, ERL) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และชื่อมาตรฐานที่เกิน (เช่น SQG, ERL) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น'}</p>` : ''}
     </div></div>`;
 
   el.querySelector('.locsum-toggle').addEventListener('click', () => {
