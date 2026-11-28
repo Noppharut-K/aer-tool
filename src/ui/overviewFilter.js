@@ -8,6 +8,7 @@
 
 import { LANG } from '../utils/lang.js';
 import { getState } from '../core/state.js';
+import { isViewHidden } from './buildPage.js';
 
 export const OVF_TYPES = ['sed'];
 
@@ -154,7 +155,8 @@ function refreshLabels(t) {
   });
   const on = isFiltered(t);
   el.querySelector('.ovf-reset').hidden = !on;
-  el.querySelector('.ovf-note').hidden = !on;
+  /* the note only matters while the trend tabs are on the page */
+  el.querySelector('.ovf-note').hidden = !on || ['refmap', 'comparison', 'report'].every(v => isViewHidden(t, v));
 }
 
 /* close an open dropdown on an outside click or Escape (registered once) */

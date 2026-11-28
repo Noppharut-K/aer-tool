@@ -10,6 +10,12 @@ const ICONS = {
   sed: `<ellipse cx="12" cy="17" rx="9" ry="3"/><path d="M3 17V7a9 3 0 0118 0v10"/><path d="M12 14V4"/>`,
 };
 
+/** Tabs left off a module's page. Sediment hides the trend tabs for now
+    (2026-11-28: the team found them too hard to use). Their code and panes
+    stay; take a name out of the list to bring that tab back. */
+export const HIDDEN_VIEWS = { sed: ['refmap', 'comparison', 'report'] };
+export const isViewHidden = (t, v) => (HIDDEN_VIEWS[t] || []).includes(v);
+
 export function buildPage(t, el) {
   const cfg = TYPE_CFG[t];
   const isEN = LANG === 'en';
@@ -33,9 +39,9 @@ export function buildPage(t, el) {
     <div class="view-nav">
       <button class="view-nav-btn active" data-view-btn="dashboard">${isEN ? 'Data Overview' : 'ข้อมูลพื้นฐาน'}</button>
       <button class="view-nav-btn" data-view-btn="standards">${isEN ? 'Standards' : 'มาตรฐานอ้างอิง'}</button>
-      <button class="view-nav-btn" data-view-btn="refmap">${isEN ? 'REF / Baseline' : 'REF / Baseline'}</button>
-      <button class="view-nav-btn" data-view-btn="comparison">${isEN ? 'Comparison' : 'เปรียบเทียบ'}</button>
-      <button class="view-nav-btn" data-view-btn="report">${isEN ? 'Report' : 'รายงาน'}</button>
+      ${[['refmap', 'REF / Baseline', 'REF / Baseline'], ['comparison', 'Comparison', 'เปรียบเทียบ'], ['report', 'Report', 'รายงาน']]
+        .filter(([v]) => !isViewHidden(t, v))
+        .map(([v, en, th]) => `<button class="view-nav-btn" data-view-btn="${v}">${isEN ? en : th}</button>`).join('')}
     </div>
 
     <div class="view-pane active" id="${t}-view-dashboard">
