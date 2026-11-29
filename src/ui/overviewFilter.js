@@ -1,6 +1,7 @@
 /**
- * overviewFilter.js — Year / Location filter for Data Overview (Sediment).
- * Two dropdown checklists above the KPI strip. The picks narrow what Data
+ * overviewFilter.js — Project / Year / Location filter for Data Overview
+ * (Sediment). Dropdown checklists above the KPI strip; Project appears only
+ * when the file has more than one. The picks narrow what Data
  * Overview shows and exports: KPI strip, Summary by Location, the grouped
  * table and Export Excel. Comparison, REF/Baseline and Report keep every
  * year (trends need them), so they read getState(t).rows directly.
@@ -15,12 +16,17 @@ export const OVF_TYPES = ['sed'];
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/* per tab: { sig, vals: {yr: [...], loc: [...]}, pick: {yr: Set|null, loc: Set|null} } — null = all */
+/* per tab: { sig, vals: {proj: [...], yr: [...], loc: [...]}, pick: {proj|yr|loc: Set|null} } — null = all.
+   Each key is also the row field it filters on. */
 const FLT = {};
 const FIELDS = [
+  { k: 'proj', th: 'Project', en: 'Project' },
   { k: 'yr', th: 'ปี', en: 'Year' },
   { k: 'loc', th: 'Location', en: 'Location' },
 ];
+const NO_PICK = () => Object.fromEntries(FIELDS.map(F => [F.k, null]));
+/* Project shows only when the file has more than one; Year and Location always */
+const shown = f => FIELDS.filter(F => F.k !== 'proj' || f.vals.proj.length > 1);
 
 /** Rows of this tab that pass the Year / Location picks */
 export function filteredRows(t) {
@@ -34,17 +40,16 @@ export function filteredBdl(t) {
 
 function applyPicks(t, rows) {
   const f = FLT[t];
-  if (!OVF_TYPES.includes(t) || !f) return rows;
-  const { yr, loc } = f.pick;
-  if (!yr && !loc) return rows;
-  return rows.filter(r => (!yr || yr.has(String(r.yr))) && (!loc || loc.has(String(r.loc))));
+  if (!OVF_TYPES.includes(t) || !f || !isFiltered(t)) return rows;
+  const on = FIELDS.filter(F => f.pick[F.k]);
+  return rows.filter(r => on.every(F => f.pick[F.k].has(String(r[F.k]))));
 }
 
-/** "Year: 2023 · Location: Loc-A, Loc-B" for print headers, or '' when nothing is filtered */
+/** "Project: … · Year: 2023 · Location: Loc-A, Loc-B" for print headers, or '' when nothing is filtered */
 export function filterText(t, isEN) {
   const f = FLT[t];
   if (!OVF_TYPES.includes(t) || !f || !isFiltered(t)) return '';
-  return FIELDS.map(F => {
+  return shown(f).map(F => {
     const pick = f.pick[F.k];
     const txt = !pick ? (isEN ? 'All' : 'ทั้งหมด') : f.vals[F.k].filter(v => pick.has(v)).join(', ') || (isEN ? 'None' : 'ไม่ได้เลือก');
     return (isEN ? F.en : F.th) + ': ' + txt;
@@ -54,15 +59,12 @@ export function filterText(t, isEN) {
 /** True while some year or location is left out */
 export function isFiltered(t) {
   const f = FLT[t];
-  return !!(f && (f.pick.yr || f.pick.loc));
+  return !!(f && FIELDS.some(F => f.pick[F.k]));
 }
 
 function valuesOf(t) {
   const rows = getState(t).rows;
-  return {
-    yr: [...new Set(rows.map(r => r.yr).filter(v => v != null).map(String))].sort(natural),
-    loc: [...new Set(rows.map(r => r.loc).filter(v => v != null).map(String))].sort(natural),
-  };
+  return Object.fromEntries(FIELDS.map(F => [F.k, [...new Set(rows.map(r => r[F.k]).filter(v => v != null).map(String))].sort(natural)]));
 }
 
 function label(f, k, isEN) {
@@ -92,7 +94,7 @@ export function renderOverviewFilter(t, onChange) {
       const s = new Set(vals[k].filter(v => old.has(v)));
       return s.size === vals[k].length ? null : s;
     };
-    f = FLT[t] = { sig, vals, pick: { yr: keep('yr'), loc: keep('loc') } };
+    f = FLT[t] = { sig, vals, pick: Object.fromEntries(FIELDS.map(F => [F.k, keep(F.k)])) };
     el.innerHTML = '';
   }
   if (el.firstChild && el.dataset.lang === LANG) { refreshLabels(t); return; }
@@ -100,7 +102,7 @@ export function renderOverviewFilter(t, onChange) {
 
   el.innerHTML = `<div class="ovf-bar">
     <span class="ovf-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5 22 3"/></svg>${isEN ? 'Filter' : 'ตัวกรอง'}</span>
-    ${FIELDS.map(F => `<div class="field-picker ovf-field" data-k="${F.k}">
+    ${shown(f).map(F => `<div class="field-picker ovf-field" data-k="${F.k}">
       <button type="button" class="btn ovf-btn" aria-haspopup="true" aria-expanded="false">${isEN ? F.en : F.th}: <b class="ovf-val"></b>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:11px;height:11px"><polyline points="6 9 12 15 18 9"/></svg></button>
       <div class="field-popover ovf-pop">
@@ -113,7 +115,7 @@ export function renderOverviewFilter(t, onChange) {
       </div>
     </div>`).join('')}
     <button type="button" class="ovf-reset" hidden>${isEN ? 'Show everything' : 'ล้างตัวกรอง'}</button>
-    <span class="ovf-note" hidden>${isEN ? 'Comparison, REF/Baseline and Report still use every year and location.' : 'แท็บเปรียบเทียบ, REF/Baseline และรายงาน ยังใช้ข้อมูลทุกปีทุก Location'}</span>
+    <span class="ovf-note" hidden>${isEN ? 'Comparison, REF/Baseline and Report still use every project, year and location.' : 'แท็บเปรียบเทียบ, REF/Baseline และรายงาน ยังใช้ข้อมูลทุก Project ทุกปีทุก Location'}</span>
   </div>`;
 
   const apply = () => { refreshLabels(t); onChange(); };
@@ -147,7 +149,7 @@ export function renderOverviewFilter(t, onChange) {
       pop.querySelector('.ovf-empty').hidden = boxes().some(cb => !cb.parentElement.hidden);
     });
   });
-  el.querySelector('.ovf-reset').addEventListener('click', () => { FLT[t].pick = { yr: null, loc: null }; apply(); });
+  el.querySelector('.ovf-reset').addEventListener('click', () => { FLT[t].pick = NO_PICK(); apply(); });
   refreshLabels(t);
 }
 

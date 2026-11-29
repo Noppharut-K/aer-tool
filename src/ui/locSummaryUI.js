@@ -35,6 +35,27 @@ const byStdText = (e, isEN) => e.byStd.map(b => shortStd(b.std, isEN) + ' ' + b.
 const overviewOf = (t, rows) => getLocationOverview(t, rows, filteredBdl(t));
 /** "ST-1 <0.01" — a station whose every reading of the parameter was below detection, as the lab reported it */
 const bdlItem = b => b.st + ' ' + b.vals.join(' / ');
+/** "96×" — a ratio for suspicious-value notes */
+const times = x => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10) + (LANG === 'en' ? '×' : ' เท่า');
+/** why a reading looks suspicious, e.g. "96× ERM · 210× the median" */
+function suspText(s, pk, isEN) {
+  return s.susp.map(q => q.kind === 'std'
+    ? (isEN ? `${times(q.x)} ${shortStd(q.std, isEN)}` : `สูงกว่า ${shortStd(q.std, isEN)} ${times(q.x)}`)
+    : q.kind === 'median'
+      ? (isEN ? `${times(q.x)} the ${pk} median (${fmtVal(q.med)})` : `สูงกว่าค่ากลาง ${pk} ทั้งชุด (${fmtVal(q.med)}) ${times(q.x)}`)
+      : (isEN ? `same value at ${q.n} stations${q.yr != null ? ' in ' + q.yr : ''} — a detection limit?` : `ค่าเท่ากัน ${q.n} Station${q.yr != null ? ' ปี ' + q.yr : ''} อาจเป็นขีดจำกัดการตรวจวัด`)).join(' · ');
+}
+/** "⚠ suspicious at 2 stations — check units / lab sheet: ST-1 68.4 (96× ERM), …" */
+function suspLine(e, isEN, cut) {
+  const sus = e.stations.filter(s => s.susp.length);
+  if (!sus.length) return '';
+  /* stations with the same value and reason share one item: "ST-1, ST-2 2.00 (same value …)" */
+  const groups = new Map();
+  sus.forEach(s => { const k = `${fmtVal(s.val)} (${suspText(s, e.pk, isEN)})`; (groups.get(k) || groups.set(k, []).get(k)).push(s.st); });
+  const items = [...groups].map(([k, sts]) => `${sts.join(', ')} ${k}`);
+  const list = !cut || items.length <= cut ? items.join(', ') : items.slice(0, cut).join(', ') + ` … (+${items.length - cut})`;
+  return (isEN ? `⚠ Suspicious at ${sus.length} station${sus.length > 1 ? 's' : ''} — check units / the lab sheet: ` : `⚠ ค่าน่าสงสัย ${sus.length} Station — ควรเช็กหน่วยหรือต้นฉบับจากแล็บ: `) + list;
+}
 /** "below detection at 2 stations: …" and "no Mercury reading at 1 station: …"
     — why "of m stations" can be less than the Location's station count */
 function gapTexts(e, isEN, cut) {
@@ -58,11 +79,11 @@ export function locSummarySheets(t, isEN, rows) {
     [H.np]: L.params.length, [H.ws]: L.withStd,
     [H.std]: L.standards.map(s => stdName(s, isEN) + ' (' + s.params.length + ' parameter)').join('; ') || (isEN ? 'No standard set' : 'ยังไม่ได้ตั้งมาตรฐาน'),
     [H.nex]: L.withStd ? L.exceeding.length : '',
-    [H.ex]: !L.withStd ? '' : L.exceeding.length ? L.exceeding.map(e => e.pk + ' (' + [exCount(e, isEN) + ': ' + byStdText(e, isEN), ...gapTexts(e, isEN, 0)].join('; ') + ')').join('; ') : (isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'),
+    [H.ex]: !L.withStd ? '' : L.exceeding.length ? L.exceeding.map(e => e.pk + ' (' + [exCount(e, isEN) + ': ' + byStdText(e, isEN), ...gapTexts(e, isEN, 0), suspLine(e, isEN, 0)].filter(Boolean).join('; ') + ')').join('; ') : (isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'),
   }));
   const D = isEN
-    ? { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'Highest value', unit: 'Unit', tier: 'Highest standard exceeded', lim: 'Limit', src: 'Source', yrs: 'Years exceeded', of: 'Years sampled' }
-    : { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'ค่าที่เกินสูงสุด', unit: 'หน่วย', tier: 'เกินมาตรฐาน (ระดับสูงสุด)', lim: 'เกณฑ์', src: 'แหล่งมาตรฐาน', yrs: 'ปีที่เกิน', of: 'ปีที่เก็บตัวอย่าง' };
+    ? { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'Highest value', unit: 'Unit', tier: 'Highest standard exceeded', lim: 'Limit', src: 'Source', yrs: 'Years exceeded', of: 'Years sampled', sus: 'Suspicious value (check)' }
+    : { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'ค่าที่เกินสูงสุด', unit: 'หน่วย', tier: 'เกินมาตรฐาน (ระดับสูงสุด)', lim: 'เกณฑ์', src: 'แหล่งมาตรฐาน', yrs: 'ปีที่เกิน', of: 'ปีที่เก็บตัวอย่าง', sus: 'ค่าน่าสงสัย (ควรเช็ก)' };
   const detail = [];
   list.forEach(L => L.exceeding.forEach(e => e.stations.forEach(s => {
     const over = s.over.length ? s.over : e.stds.slice(-1);
@@ -72,11 +93,12 @@ export function locSummarySheets(t, isEN, rows) {
       [D.lim]: over.map(x => shortStd(x, isEN) + ' ' + limitText(x, isEN)).join('; '),
       [D.src]: [...new Set(over.map(x => x.source).filter(Boolean))].join('; '),
       [D.yrs]: s.years.join(', '), [D.of]: yearsText(L.years),
+      [D.sus]: suspText(s, e.pk, isEN),
     });
   })));
   return {
     overview, overviewCols: [14, 16, 12, 40, 14, 10, 60, 12, 40],
-    detail, detailCols: [14, 18, 12, 14, 8, 16, 40, 40, 22, 16],
+    detail, detailCols: [14, 18, 12, 14, 8, 16, 40, 40, 22, 16, 44],
   };
 }
 
@@ -84,7 +106,7 @@ const TX = isEN => ({
   title: isEN ? 'Summary by Location' : 'สรุปราย Location',
   empty: isEN ? 'Nothing matches the filter — pick at least one year and one location.' : 'ไม่มีข้อมูลตามตัวกรอง — เลือกอย่างน้อย 1 ปี และ 1 Location',
   noStd: isEN ? 'No standards set yet — add them in the Standards tab to see which parameters exceed.' : 'ยังไม่ได้ตั้งมาตรฐาน — เพิ่มได้ที่แท็บ "มาตรฐานอ้างอิง" แล้วตารางนี้จะบอกว่า parameter ไหนเกินที่ Station ใด',
-  legend: isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled · "of m stations" counts stations with a result for that parameter, including below-detection results (shown as the lab reported them).' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น · "เกิน n จาก m Station" m นับ Station ที่มีผลวัด parameter นั้น รวมผลที่ต่ำกว่าขีดจำกัดการตรวจวัด (แสดงค่าตามที่แล็บรายงาน)',
+  legend: isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled · "of m stations" counts stations with a result for that parameter, including below-detection results (shown as the lab reported them) · ⚠ = suspicious: 10× or more over the strictest limit or the parameter’s median, or the same round number at several stations in one year — not changed, just worth checking units and the lab sheet.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น · "เกิน n จาก m Station" m นับ Station ที่มีผลวัด parameter นั้น รวมผลที่ต่ำกว่าขีดจำกัดการตรวจวัด (แสดงค่าตามที่แล็บรายงาน) · ⚠ = ค่าน่าสงสัย: สูงกว่ามาตรฐานระดับสูงสุด หรือค่ากลางของ parameter นั้นทั้งชุดตั้งแต่ 10 เท่า หรือหลาย Station มีค่าเลขกลมเท่ากันในปีเดียวกัน — โปรแกรมไม่ได้แก้ค่า แค่เตือนให้เช็กหน่วยและต้นฉบับ',
 });
 
 /** The summary table, shared by the card and the PDF. `full` lists every
@@ -102,8 +124,10 @@ function tableHtml(list, isEN, full) {
       L.exceeding.map(e => `<div class="locsum-ex"><b>${esc(e.pk)}</b> <span class="locsum-exc">${esc(exCount(e, isEN))}</span>` +
         e.byStd.map(b => `<div class="locsum-sub locsum-bystd">${esc(stdName(b.std, isEN))} ${esc(limitText(b.std, isEN))} → <b>${isEN ? `${b.n} station${b.n > 1 ? 's' : ''}` : `เกิน ${b.n} Station`}</b></div>`).join('') +
         gapTexts(e, isEN, full ? 0 : 8).map(g => `<div class="locsum-sub locsum-gap">${esc(g)}</div>`).join('') +
+        (suspLine(e, isEN, full ? 0 : 4) ? `<div class="locsum-sub locsum-susp">${esc(suspLine(e, isEN, full ? 0 : 4))}</div>` : '') +
         `<div class="locsum-sts">${e.stations.map(s => { const ov = s.over.map(x => shortStd(x, isEN)).join(', ');
-          return `<span class="locsum-st${s.severe ? '' : ' mild'}" title="${esc(s.st)} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${ov ? ' · ' + (isEN ? 'over ' : 'เกิน ') + esc(ov) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}">${esc(s.st)} <i>${fmtVal(s.val)}</i>${ov ? ` <span class="locsum-ov">${esc(ov)}</span>` : ''}${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`; }).join('')}</div></div>`).join('');
+          const sq = s.susp.length ? suspText(s, e.pk, isEN) : '';
+          return `<span class="locsum-st${s.severe ? '' : ' mild'}${sq ? ' susp' : ''}" title="${esc(s.st)} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${ov ? ' · ' + (isEN ? 'over ' : 'เกิน ') + esc(ov) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}${sq ? ' · ⚠ ' + esc(sq) : ''}">${sq ? '<b class="locsum-warn">⚠</b>' : ''}${esc(s.st)} <i>${fmtVal(s.val)}</i>${ov ? ` <span class="locsum-ov">${esc(ov)}</span>` : ''}${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`; }).join('')}</div></div>`).join('');
     return `<tr${L.exceeding.length ? ' class="row-exceed"' : ''}>
       <td class="locsum-loc">${esc(L.loc)}</td>
       <td class="locsum-yr">${esc(yearsText(L.years))}</td>
@@ -198,6 +222,9 @@ tr.row-exceed td:first-child{box-shadow:inset 3px 0 0 #c41a1a;}
 .locsum-exc{font-size:10.5px;font-weight:600;color:#c41a1a;margin-left:3px;}
 .locsum-bystd b{font-weight:600;color:#1a1d27;}
 .locsum-gap{font-style:italic;}
+.locsum-susp{color:#8a5a00;font-weight:600;}
+.locsum-st.susp{box-shadow:inset 0 0 0 1.2px currentColor;}
+.locsum-warn{margin-right:3px;font-weight:700;}
 .locsum-sts{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;}
 .locsum-st{font-size:10.5px;background:#fdeaea;color:#c41a1a;border-radius:5px;padding:0 6px;white-space:nowrap;}
 .locsum-st i{font-style:normal;font-weight:700;}

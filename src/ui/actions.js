@@ -42,8 +42,10 @@ export function doExport(t) {
   if (!state.analyzed || !state.rows.length) return;
   const isEN = LANG === 'en';
   const cfg = TYPE_CFG[t];
-  /* Year / Location filter on Data Overview (Sediment) applies to the export too */
+  /* Project / Year / Location filter on Data Overview (Sediment) applies to the export too */
+  const hasProj = state.rows.some(r => r.proj && r.proj !== '—');
   const rows = filteredRows(t).map(r => ({
+    ...(hasProj ? { Project: r.proj } : {}),
     Year: r.yr, Location: r.loc, Station: r.st,
     ...(t === 'sea' ? { 'Depth level': r.wl } : {}),
     Direction: r.direction,

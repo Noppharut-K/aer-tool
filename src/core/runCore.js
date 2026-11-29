@@ -45,7 +45,7 @@ export function runCore(t) {
     if (!isNumericValue(cell) && !bdl) return;
     if (bdl && bdlMethod === 'exclude') {
       bdlSkipped.push({
-        loc: gM(raw, colLoc), st: gM(raw, colSt), pk,
+        proj: gM(raw, colProj), loc: gM(raw, colLoc), st: gM(raw, colSt), pk,
         yr: colYr && raw[colYr] != null ? parseFloat(raw[colYr]) : null,
         wl: colWl && raw[colWl] != null ? String(raw[colWl]).trim() : null,
         raw: String(cell).trim(),

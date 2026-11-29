@@ -192,7 +192,41 @@ const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeri
     dashboard table colours by, so the two never disagree. */
 const stdKey = s => (s.source || '') + '\u0001' + (s.tier || '');
 
+/* "suspicious value" hints on exceeding readings — a nudge to check units or
+   the lab sheet, never a correction. Only high readings are judged. */
+const SUSP_RATIO = 10;      // ≥ 10× the strictest limit, or ≥ 10× the parameter's median
+const SUSP_MIN_N = 5;       // a median needs at least this many readings to mean anything
+function medianByParam(rows) {
+  const by = new Map();
+  rows.forEach(r => { if (!r.is_bdl && Number.isFinite(r.val)) (by.get(r.pk) || by.set(r.pk, []).get(r.pk)).push(r.val); });
+  const out = new Map();
+  by.forEach((vals, pk) => {
+    if (vals.length < SUSP_MIN_N) return;
+    const v = vals.sort((a, b) => a - b), m = v.length >> 1;
+    out.set(pk, v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2);
+  });
+  return out;
+}
+/** Why a station's worst reading looks off: way over the strictest limit,
+    way over what the rest of the data shows (unit mix-up / decimal slip), or
+    the same round number at several stations in the same year (often a
+    detection limit typed in as a result). */
+function suspicion(s, pk, all, med, lr) {
+  const out = [];
+  if (!Number.isFinite(s.val) || s.val <= 0) return out;
+  const top = [...all].reverse().find(x => x.direction !== 'min' && Number(x.value) > 0);
+  if (top && s.val >= SUSP_RATIO * Number(top.value)) out.push({ kind: 'std', x: s.val / Number(top.value), std: top });
+  const m = med.get(pk);
+  if (m > 0 && s.val >= SUSP_RATIO * m) out.push({ kind: 'median', x: s.val / m, med: m });
+  if (Number.isInteger(Math.round(s.val * 1e6) / 1e5)) { // a round number (≤ 1 decimal)
+    const same = new Set(lr.filter(r => r.pk === pk && !r.is_bdl && r.yr === s.valYr && r.val === s.val).map(r => r.st));
+    if (same.size >= 2) out.push({ kind: 'same', n: same.size, yr: s.valYr });
+  }
+  return out;
+}
+
 export function getLocationOverview(t, rows = getState(t).rows, bdlRows = getState(t).bdlSkipped || []) {
+  const med = medianByParam(getState(t).rows); // whole dataset, so a filter does not move it
   const locs = [...new Set([...rows, ...bdlRows].map(r => r.loc))].filter(k => k != null).sort(natural);
   return locs.map(loc => {
     const lr = rows.filter(r => r.loc === loc);
@@ -230,7 +264,7 @@ export function getLocationOverview(t, rows = getState(t).rows, bdlRows = getSta
          year — going over ERM does not also count it under ERL / SQG */
       const rank = std ? stds.indexOf(std) : -1;
       if (rank > cur.rank) { cur.rank = rank; cur.tier = std.tier || ''; cur.severe = rank === stds.length - 1; cur.std = std; }
-      if (cur.val == null || (cur.dir === 'min' ? r.val < cur.val : r.val > cur.val)) cur.val = r.val;
+      if (cur.val == null || (cur.dir === 'min' ? r.val < cur.val : r.val > cur.val)) { cur.val = r.val; cur.valYr = r.yr; }
       e.stations.set(r.st, cur);
     });
     const exceeding = [...exMap.values()].sort((a, b) => natural(a.pk, b.pk)).map(e => {
@@ -240,6 +274,8 @@ export function getLocationOverview(t, rows = getState(t).rows, bdlRows = getSta
           st: s.st, val: s.val, tier: s.tier, severe: s.severe !== false,
           years: [...s.years].filter(y => y != null).sort((a, b) => a - b),
           over: s.std ? all.filter(x => stdKey(x) === stdKey(s.std)) : [], // the highest standard it went over
+          valYr: s.valYr ?? null,
+          susp: suspicion(s, e.pk, all, med, lr),
         }));
       const used = all.filter(x => stations.some(st => st.over.includes(x)));
       /* stations that sampled it: a number, or a below-detection result */
