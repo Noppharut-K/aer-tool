@@ -64,6 +64,7 @@ function createTabState() {
     cols: [],
     colMap: null,
     rows: [],
+    bdlSkipped: [], // below-detection readings left out by the 'exclude' method (still sampled)
     analyzed: false,
     standards: [],
     standardsHistory: [],
@@ -100,6 +101,7 @@ export function setRaw(t, raw) {
   s.cols = raw.length > 0 ? Object.keys(raw[0]) : [];
   s.colMap = null;
   s.rows = [];
+  s.bdlSkipped = [];
   s.analyzed = false;
   s.refMap = null;
   s.baselineMap = null;
@@ -152,9 +154,10 @@ export function getKnownParams(t) {
   return [...new Set(getParamCols(t).map(c => resolveCanonical(t, c)))].sort();
 }
 
-export function setRows(t, rows) {
+export function setRows(t, rows, bdlSkipped = []) {
   const s = getState(t);
   s.rows = rows;
+  s.bdlSkipped = bdlSkipped;
   s.analyzed = true;
 }
 

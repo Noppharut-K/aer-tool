@@ -192,13 +192,17 @@ const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeri
     dashboard table colours by, so the two never disagree. */
 const stdKey = s => (s.source || '') + '\u0001' + (s.tier || '');
 
-export function getLocationOverview(t, rows = getState(t).rows) {
-  const locs = [...new Set(rows.map(r => r.loc))].filter(k => k != null).sort(natural);
+export function getLocationOverview(t, rows = getState(t).rows, bdlRows = getState(t).bdlSkipped || []) {
+  const locs = [...new Set([...rows, ...bdlRows].map(r => r.loc))].filter(k => k != null).sort(natural);
   return locs.map(loc => {
     const lr = rows.filter(r => r.loc === loc);
-    const params = [...new Set(lr.map(r => r.pk))].sort(natural);
-    const stations = [...new Set(lr.map(r => r.st))].filter(s => s != null).sort(natural);
-    const years = sortedYears(lr);
+    /* below-detection readings left out of the calculations still mean the
+       station was sampled (and did not exceed) */
+    const lb = bdlRows.filter(r => r.loc === loc);
+    const params = [...new Set([...lr, ...lb].map(r => r.pk))].sort(natural);
+    const stations = [...new Set([...lr, ...lb].map(r => r.st))].filter(s => s != null).sort(natural);
+    const years = sortedYears([...lr, ...lb]);
+    const allSt = stations;
 
     /* standards that apply here: one entry per source + tier, with the parameters it covers */
     const stdMap = new Map();
@@ -238,9 +242,29 @@ export function getLocationOverview(t, rows = getState(t).rows) {
           over: s.std ? all.filter(x => stdKey(x) === stdKey(s.std)) : [], // the highest standard it went over
         }));
       const used = all.filter(x => stations.some(st => st.over.includes(x)));
+      /* stations that sampled it: a number, or a below-detection result */
+      const pr = lr.filter(r => r.pk === e.pk && r.st != null);
+      const pb = lb.filter(r => r.pk === e.pk && r.st != null);
+      const numSt = new Set(pr.filter(r => !r.is_bdl).map(r => r.st));
+      const measured = new Set([...pr, ...pb].map(r => r.st));
+      /* stations whose every reading was below detection, with what the lab
+         reported ("<0.01", "ND" …) — they count as sampled, not exceeding */
+      const bdlMap = new Map();
+      [...pb, ...pr.filter(r => r.is_bdl)].forEach(r => {
+        if (numSt.has(r.st) || e.stations.has(r.st)) return;
+        const txt = r.raw ?? r.bdl_raw ?? (r.bdl_limit != null ? '<' + r.bdl_limit : 'ND');
+        if (!bdlMap.has(r.st)) bdlMap.set(r.st, { st: r.st, vals: new Set(), years: new Set() });
+        const b = bdlMap.get(r.st);
+        b.vals.add(txt);
+        if (r.yr != null) b.years.add(r.yr);
+      });
+      const bdl = [...bdlMap.values()].sort((a, b) => natural(a.st, b.st))
+        .map(b => ({ st: b.st, vals: [...b.vals], years: [...b.years].sort((x, y) => x - y) }));
       return {
         pk: e.pk, unit: e.unit,
-        measured: new Set(lr.filter(r => r.pk === e.pk && r.st != null).map(r => r.st)).size, // stations that sampled it
+        measured: measured.size,
+        bdl,
+        missing: allSt.filter(st => !measured.has(st)), // no reading of it at all
         stds: used,
         /* stations per standard, each station under its highest one only (they add up to stations.length) */
         byStd: used.map(s => ({ std: s, n: stations.filter(x => x.over.includes(s)).length })),

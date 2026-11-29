@@ -27,6 +27,10 @@ export function runCore(t) {
   const layout = getColMap(t)?.layout || 'wide';
 
   const rows = [];
+  /* below-detection readings the 'exclude' method leaves out of every
+     calculation — kept aside so summaries can still say the station was
+     sampled (and what the lab reported) instead of treating it as missing */
+  const bdlSkipped = [];
 
   /** Builds and pushes one long-format row, shared by both the wide
       (one column per parameter) and long (Parameter name + Value
@@ -39,7 +43,15 @@ export function runCore(t) {
   const pushRow = (raw, col, pk, cell, unitOverride, mrlOverride) => {
     const bdl = parseBdl(cell);
     if (!isNumericValue(cell) && !bdl) return;
-    if (bdl && bdlMethod === 'exclude') return;
+    if (bdl && bdlMethod === 'exclude') {
+      bdlSkipped.push({
+        loc: gM(raw, colLoc), st: gM(raw, colSt), pk,
+        yr: colYr && raw[colYr] != null ? parseFloat(raw[colYr]) : null,
+        wl: colWl && raw[colWl] != null ? String(raw[colWl]).trim() : null,
+        raw: String(cell).trim(),
+      });
+      return;
+    }
 
     const stds = getStandardsFor(t, pk);
     const std = stds[0]; // tier metadata (unit, fallback DL) shared across a parameter's tiers
@@ -70,6 +82,7 @@ export function runCore(t) {
       dq_flag: null,
       is_bdl: !!bdl,
       bdl_limit: bdl?.limit ?? null,
+      bdl_raw: bdl ? String(cell).trim() : null,
     });
   };
 
@@ -101,6 +114,6 @@ export function runCore(t) {
     group.forEach(r => { if (isOutlier(r.val)) r.dq_flag = 'outlier'; });
   });
 
-  setRows(t, rows);
+  setRows(t, rows, bdlSkipped);
   return rows;
 }

@@ -24,7 +24,15 @@ const FIELDS = [
 
 /** Rows of this tab that pass the Year / Location picks */
 export function filteredRows(t) {
-  const rows = getState(t).rows;
+  return applyPicks(t, getState(t).rows);
+}
+
+/** Below-detection readings left out of the calculations, under the same picks */
+export function filteredBdl(t) {
+  return applyPicks(t, getState(t).bdlSkipped || []);
+}
+
+function applyPicks(t, rows) {
   const f = FLT[t];
   if (!OVF_TYPES.includes(t) || !f) return rows;
   const { yr, loc } = f.pick;

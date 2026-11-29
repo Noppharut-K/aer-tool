@@ -10,7 +10,7 @@ import { getState } from '../core/state.js';
 import { getLocationOverview } from '../core/report.js';
 import { fmtVal } from '../core/analysis.js';
 import { TYPE_CFG } from '../core/standards.js';
-import { filterText } from './overviewFilter.js';
+import { filterText, filteredBdl } from './overviewFilter.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FOLD_KEY = t => 'aer-locsum-fold-' + t;
@@ -31,12 +31,25 @@ const exCount = (e, isEN) => isEN ? `over at ${e.stations.length} of ${e.measure
 const shortStd = (s, isEN) => s.tier || s.source || (isEN ? 'Standard' : 'มาตรฐาน');
 /** "SQG 4, ERL 2" — stations over each standard */
 const byStdText = (e, isEN) => e.byStd.map(b => shortStd(b.std, isEN) + ' ' + b.n).join(', ');
+/** overview of the Location summary, under the Year / Location filter */
+const overviewOf = (t, rows) => getLocationOverview(t, rows, filteredBdl(t));
+/** "ST-1 <0.01" — a station whose every reading of the parameter was below detection, as the lab reported it */
+const bdlItem = b => b.st + ' ' + b.vals.join(' / ');
+/** "below detection at 2 stations: …" and "no Mercury reading at 1 station: …"
+    — why "of m stations" can be less than the Location's station count */
+function gapTexts(e, isEN, cut) {
+  const list = (items, max) => !max || items.length <= max ? items.join(', ') : items.slice(0, max).join(', ') + ` … (+${items.length - max})`;
+  const out = [];
+  if (e.bdl.length) out.push((isEN ? `below detection (not over) at ${e.bdl.length} station${e.bdl.length > 1 ? 's' : ''}: ` : `ต่ำกว่าขีดจำกัดการตรวจวัด (ไม่เกิน) ${e.bdl.length} Station: `) + list(e.bdl.map(bdlItem), cut));
+  if (e.missing.length) out.push((isEN ? `no ${e.pk} reading at ${e.missing.length} station${e.missing.length > 1 ? 's' : ''}: ` : `ไม่มีข้อมูล ${e.pk} ${e.missing.length} Station: `) + list(e.missing, cut));
+  return out;
+}
 
 /** Excel sheets for Export: an overview row per Location (like the card) and
     a detail table with one row per Location × parameter × exceeding station,
     so the team can sort and filter it. Values stay numbers. */
 export function locSummarySheets(t, isEN, rows) {
-  const list = getLocationOverview(t, rows);
+  const list = overviewOf(t, rows);
   const H = isEN
     ? { loc: 'Location', yr: 'Years', nst: 'Stations', st: 'Station list', np: 'Parameters', ws: 'With a standard', std: 'Standards used', nex: 'Exceeding parameters', ex: 'Which parameters' }
     : { loc: 'Location', yr: 'ปี', nst: 'จำนวน Station', st: 'Station', np: 'จำนวน Parameter', ws: 'มีมาตรฐาน', std: 'มาตรฐานที่ใช้', nex: 'จำนวน Parameter ที่เกิน', ex: 'Parameter ที่เกิน' };
@@ -45,7 +58,7 @@ export function locSummarySheets(t, isEN, rows) {
     [H.np]: L.params.length, [H.ws]: L.withStd,
     [H.std]: L.standards.map(s => stdName(s, isEN) + ' (' + s.params.length + ' parameter)').join('; ') || (isEN ? 'No standard set' : 'ยังไม่ได้ตั้งมาตรฐาน'),
     [H.nex]: L.withStd ? L.exceeding.length : '',
-    [H.ex]: !L.withStd ? '' : L.exceeding.length ? L.exceeding.map(e => e.pk + ' (' + exCount(e, isEN) + ': ' + byStdText(e, isEN) + ')').join('; ') : (isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'),
+    [H.ex]: !L.withStd ? '' : L.exceeding.length ? L.exceeding.map(e => e.pk + ' (' + [exCount(e, isEN) + ': ' + byStdText(e, isEN), ...gapTexts(e, isEN, 0)].join('; ') + ')').join('; ') : (isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'),
   }));
   const D = isEN
     ? { loc: 'Location', pk: 'Parameter', st: 'Station', val: 'Highest value', unit: 'Unit', tier: 'Highest standard exceeded', lim: 'Limit', src: 'Source', yrs: 'Years exceeded', of: 'Years sampled' }
@@ -71,7 +84,7 @@ const TX = isEN => ({
   title: isEN ? 'Summary by Location' : 'สรุปราย Location',
   empty: isEN ? 'Nothing matches the filter — pick at least one year and one location.' : 'ไม่มีข้อมูลตามตัวกรอง — เลือกอย่างน้อย 1 ปี และ 1 Location',
   noStd: isEN ? 'No standards set yet — add them in the Standards tab to see which parameters exceed.' : 'ยังไม่ได้ตั้งมาตรฐาน — เพิ่มได้ที่แท็บ "มาตรฐานอ้างอิง" แล้วตารางนี้จะบอกว่า parameter ไหนเกินที่ Station ใด',
-  legend: isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น',
+  legend: isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled · "of m stations" counts stations with a result for that parameter, including below-detection results (shown as the lab reported them).' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น · "เกิน n จาก m Station" m นับ Station ที่มีผลวัด parameter นั้น รวมผลที่ต่ำกว่าขีดจำกัดการตรวจวัด (แสดงค่าตามที่แล็บรายงาน)',
 });
 
 /** The summary table, shared by the card and the PDF. `full` lists every
@@ -88,6 +101,7 @@ function tableHtml(list, isEN, full) {
     else ex = `<div class="locsum-exn"><span class="chip chip-exceed">${isEN ? `${L.exceeding.length} parameter(s)` : `เกิน ${L.exceeding.length} parameter`}</span></div>` +
       L.exceeding.map(e => `<div class="locsum-ex"><b>${esc(e.pk)}</b> <span class="locsum-exc">${esc(exCount(e, isEN))}</span>` +
         e.byStd.map(b => `<div class="locsum-sub locsum-bystd">${esc(stdName(b.std, isEN))} ${esc(limitText(b.std, isEN))} → <b>${isEN ? `${b.n} station${b.n > 1 ? 's' : ''}` : `เกิน ${b.n} Station`}</b></div>`).join('') +
+        gapTexts(e, isEN, full ? 0 : 8).map(g => `<div class="locsum-sub locsum-gap">${esc(g)}</div>`).join('') +
         `<div class="locsum-sts">${e.stations.map(s => { const ov = s.over.map(x => shortStd(x, isEN)).join(', ');
           return `<span class="locsum-st${s.severe ? '' : ' mild'}" title="${esc(s.st)} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${ov ? ' · ' + (isEN ? 'over ' : 'เกิน ') + esc(ov) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}">${esc(s.st)} <i>${fmtVal(s.val)}</i>${ov ? ` <span class="locsum-ov">${esc(ov)}</span>` : ''}${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`; }).join('')}</div></div>`).join('');
     return `<tr${L.exceeding.length ? ' class="row-exceed"' : ''}>
@@ -112,7 +126,7 @@ export function renderLocSummary(t, rows) {
   if (!LOCSUM_TYPES.includes(t) || !state.analyzed || !state.rows.length) { el.innerHTML = ''; return; }
   const isEN = LANG === 'en';
   const T = TX(isEN);
-  const list = getLocationOverview(t, rows);
+  const list = overviewOf(t, rows);
   if (!list.length) {
     el.innerHTML = `<div class="locsum"><div class="locsum-hd"><b>${T.title}</b>
       <span class="locsum-meta">${T.empty}</span></div></div>`;
@@ -183,6 +197,7 @@ tr.row-exceed td:first-child{box-shadow:inset 3px 0 0 #c41a1a;}
 .locsum-ex b{color:#1a1d27;}
 .locsum-exc{font-size:10.5px;font-weight:600;color:#c41a1a;margin-left:3px;}
 .locsum-bystd b{font-weight:600;color:#1a1d27;}
+.locsum-gap{font-style:italic;}
 .locsum-sts{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;}
 .locsum-st{font-size:10.5px;background:#fdeaea;color:#c41a1a;border-radius:5px;padding:0 6px;white-space:nowrap;}
 .locsum-st i{font-style:normal;font-weight:700;}
@@ -195,7 +210,7 @@ tr.row-exceed td:first-child{box-shadow:inset 3px 0 0 #c41a1a;}
 export function printLocSummary(t, rows) {
   const isEN = LANG === 'en';
   const T = TX(isEN);
-  const list = getLocationOverview(t, rows);
+  const list = overviewOf(t, rows);
   if (!list.length) return;
   const nEx = list.filter(L => L.exceeding.length).length;
   const anyStd = list.some(L => L.withStd);
