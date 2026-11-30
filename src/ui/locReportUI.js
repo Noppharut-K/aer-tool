@@ -11,7 +11,10 @@
  * Each section writes a neutral paragraph; copy and PDF take them in order.
  * Uses rows under the Project pick only — years and locations outside the
  * Year / Location filter stay available, since comparisons need them.
- * Settings live in memory per tab × Location (reset when a new file loads).
+ * Settings are kept per tab × Location and saved in this browser
+ * (localStorage), keyed by the file's Location names; opening that file again
+ * brings them back with a "keep / start over" banner. Picks that no longer
+ * exist in the data (a Location, station, year or column) are dropped.
  */
 
 import { LANG } from '../utils/lang.js';
@@ -30,16 +33,153 @@ const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeri
 const REF_NAME = /base|ref|control|อ้างอิง|ควบคุม/i;
 const NOT_A_GROUP = /date|วันที่|time|เวลา|remark|หมายเหตุ|note|sample.?id|lab/i;
 
-/* per tab: { active: loc | null, cfg: Map(loc → { secs: [...], pdf }), list, raw, rerender } */
+/* per tab: { active: loc | null, cfg: Map(loc → { secs: [...], pdf }), hidden: Set(loc),
+   list, raw, sig, banner: { n, at } | null, last (saved JSON), rerender } */
 const REP = {};
 const rep = t => {
-  const R = (REP[t] ??= { active: null, cfg: new Map(), list: [], raw: null });
-  /* a new file: start over (stations and years may differ). A re-run of the
-     same file (e.g. a new MRL choice) keeps the workspace and its picks. */
-  if (R.raw !== getState(t).raw) { R.raw = getState(t).raw; R.active = null; R.cfg.clear(); }
+  const R = (REP[t] ??= { active: null, cfg: new Map(), hidden: new Set(), list: [], raw: null, sig: null, banner: null, last: '' });
+  /* a new file: start from what was saved for it, else from nothing. A re-run of
+     the same file (e.g. a new MRL choice) keeps the workspace and its picks. */
+  const st = getState(t);
+  if (R.raw !== st.raw && st.rows.length) {
+    R.raw = st.raw; R.active = null; R.cfg.clear(); R.hidden.clear(); R.banner = null;
+    R.sig = t + '-' + hash([...new Set(st.rows.map(r => String(r.loc)))].sort(natural).join('|'));
+    load(t, R);
+  }
   return R;
 };
 export const activeLoc = t => rep(t).active;
+/** Locations folded to one line in the card (kept with the summaries) */
+export const hiddenLocs = t => rep(t).hidden;
+
+/* ── saved in this browser ─────────────────────────────── */
+const STORE = 'aer-locrep-', KEEP_FILES = 20;
+const hash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const bodyOf = R => JSON.stringify({ cfg: [...R.cfg].map(([loc, c]) => [loc, { secs: c.secs, pdf: c.pdf }]), hidden: [...R.hidden] },
+  (k, v) => k.startsWith('_') ? undefined : v); // _open / _numeric are view state
+
+function load(t, R) {
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(STORE + R.sig) || 'null'); } catch (e) { /* blocked or broken: start fresh */ }
+  if (!data || !Array.isArray(data.cfg)) { R.last = bodyOf(R); return; }
+  /* keep only what still exists in this data */
+  const rows = getState(t).rows, cols = groupColumns(t);
+  const stOf = new Map(), yrOf = new Map();
+  rows.forEach(r => {
+    const k = String(r.loc);
+    if (!stOf.has(k)) { stOf.set(k, new Set()); yrOf.set(k, new Set()); }
+    stOf.get(k).add(String(r.st));
+    if (r.yr != null) yrOf.get(k).add(Number(r.yr));
+  });
+  data.cfg.forEach(([loc, c]) => {
+    if (!stOf.has(String(loc)) || !c || !Array.isArray(c.secs)) return;
+    const years = [...yrOf.get(String(loc))].sort((a, b) => a - b), last = years[years.length - 1] ?? null;
+    const secs = c.secs.filter(sec => sec && (sec.kind === 'ref' || sec.kind === 'yr' || (sec.kind === 'col' && cols.includes(sec.col)))).map(sec => {
+      if (sec.kind === 'ref') {
+        sec.refSel = (sec.refSel || []).filter(x => x && stOf.has(String(x.loc)) && (!x.st || stOf.get(String(x.loc)).has(String(x.st))));
+        if (!sec.refSel.length) sec.refSel.push({ loc: '', st: '' });
+      }
+      if (sec.yr != null && !years.includes(sec.yr)) sec.yr = last;
+      if (sec.kind === 'yr') {
+        if (!years.includes(sec.start)) sec.start = years.length >= 3 ? years[years.length - 3] : years[0] ?? null;
+        sec.n = Math.max(2, Math.min(sec.n || 2, years.length - Math.max(0, years.indexOf(sec.start))));
+      }
+      return sec;
+    });
+    R.cfg.set(loc, { secs, pdf: c.pdf !== false });
+  });
+  (data.hidden || []).forEach(loc => { if (stOf.has(String(loc))) R.hidden.add(loc); });
+  const n = [...R.cfg.values()].filter(c => c.secs.length).length;
+  if (n || R.hidden.size) R.banner = { n, at: data.at };
+  R.last = bodyOf(R);
+}
+
+/** write this tab's summaries to the browser when they changed (nothing saved = key removed) */
+export function saveRep(t) {
+  const R = REP[t];
+  if (!R || !R.sig) return;
+  const body = bodyOf(R);
+  if (body === R.last) return;
+  R.last = body;
+  try {
+    if (!R.cfg.size && !R.hidden.size) { localStorage.removeItem(STORE + R.sig); return; }
+    localStorage.setItem(STORE + R.sig, JSON.stringify({ at: Date.now(), ...JSON.parse(body) }));
+    /* keep the newest few files only */
+    const saved = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(STORE)) { let at = 0; try { at = JSON.parse(localStorage.getItem(k)).at || 0; } catch (e) { /* drop it */ } saved.push({ k, at }); }
+    }
+    saved.sort((a, b) => b.at - a.at).slice(KEEP_FILES).forEach(x => localStorage.removeItem(x.k));
+  } catch (e) { /* private mode / full: work without saving */ }
+}
+
+function clearAll(t) {
+  const R = rep(t);
+  R.cfg.clear(); R.hidden.clear(); R.active = null; R.banner = null;
+  saveRep(t);
+}
+
+/** "พบการสรุปเดิมของไฟล์นี้ …" (after a reload) and the clear-all confirm bar */
+export function repBannerHtml(t, isEN) {
+  const R = rep(t), T = TX(isEN);
+  const when = R.banner?.at ? new Date(R.banner.at).toLocaleString(isEN ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const banner = !R.banner ? '' : `<div class="locrep-banner" role="status">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/></svg>
+      <span class="locrep-btxt">${T.found(R.banner.n, when)}<small>${T.foundHint}</small></span>
+      <button type="button" class="btn locrep-keep">${T.keep}</button><button type="button" class="btn locrep-fresh">${T.fresh}</button></div>`;
+  const n = [...R.cfg.values()].filter(c => c.secs.length).length;
+  return banner + `<div class="locrep-confirm" hidden>
+      <span>${T.clearAsk(n)}</span>
+      <button type="button" class="btn locrep-clear-yes">${T.clearYes}</button><button type="button" class="btn locrep-clear-no">${T.cancel}</button></div>`;
+}
+/** text of every summarised Location in card order: "Location: X", then its paragraphs */
+function allText(t, isEN) {
+  const R = rep(t);
+  const parts = R.list.filter(L => R.cfg.get(L.loc)?.secs.length).map(L => {
+    const txt = allResults(t, L, isEN).map(r => r.text).filter(Boolean);
+    return txt.length ? `Location: ${L.loc}\n\n${txt.join('\n\n')}` : '';
+  }).filter(Boolean);
+  return { n: parts.length, text: parts.join('\n\n\n') };
+}
+/** the copy-everything button for the card header ('' until some Location has text) */
+export function repCopyAllBtnHtml(t, isEN) {
+  return allText(t, isEN).n ? `<button type="button" class="btn locrep-copyall">${TX(isEN).copyAll}</button>` : '';
+}
+
+/** Excel sheets for Export: the paragraphs (one row each) and the comparison tables stacked */
+export function repSheets(t, isEN) {
+  const R = rep(t), T = TX(isEN);
+  const H = isEN ? { loc: 'Location', no: 'No.', sec: 'Section', para: 'Paragraph', text: 'Summary text', ed: 'Edited by user' }
+    : { loc: 'Location', no: 'ลำดับ', sec: 'หัวข้อ', para: 'ย่อหน้า', text: 'ข้อความสรุป', ed: 'แก้ไขเอง' };
+  const text = [], tables = [];
+  const cellText = td => {
+    const spans = td.querySelectorAll('.locrep-offs > span');
+    if (!spans.length) return td.textContent.replace(/\s+/g, ' ').trim();
+    const cnt = td.querySelector('.locrep-cnt');
+    return (cnt ? cnt.textContent.replace(/\s+/g, ' ').trim() + ': ' : '') + [...spans].map(x => x.textContent.trim()).join('; ');
+  };
+  R.list.filter(L => R.cfg.get(L.loc)?.secs.length).forEach(L => {
+    allResults(t, L, isEN).forEach((r, i) => {
+      if (!r.text) return;
+      const title = secTitle(r.sec, T);
+      r.text.split(/\n\s*\n/).filter(p => p.trim()).forEach((p, j) => text.push({ [H.loc]: L.loc, [H.no]: i + 1, [H.sec]: title, [H.para]: j + 1, [H.text]: p.trim(), [H.ed]: r.edited ? (isEN ? 'yes' : 'ใช่') : '' }));
+      if (!r.table) return;
+      const doc = new DOMParser().parseFromString(r.table, 'text/html');
+      tables.push([`${L.loc} · ${i + 1}. ${title}`]);
+      doc.querySelectorAll('tr').forEach(tr => tables.push([...tr.children].map(cellText)));
+      tables.push([]);
+    });
+  });
+  return { text, textCols: [14, 6, 30, 8, 120, 10], tables, tablesCols: [26, 22, 22, 60] };
+}
+
+/** the clear-all button for the card header ('' when there is nothing to clear) */
+export function repClearBtnHtml(t, isEN) {
+  const R = rep(t);
+  if (!R.cfg.size && !R.hidden.size) return '';
+  return `<button type="button" class="btn locrep-clearall">${TX(isEN).clearAll}</button>`;
+}
 
 /** columns of the file that can group stations: not a parameter, not Location / Station / Year / Project / coordinates */
 export function groupColumns(t) {
@@ -182,6 +322,24 @@ const TX = isEN => ({
   ofN: (n, m) => isEN ? `(${n} of ${m} stations)` : `(${n} จาก ${m} Station)`,
   more: n => isEN ? `+ ${n} more` : `+ อีก ${n} Station`,
   less: isEN ? '− Show fewer' : '− ย่อ',
+  found: (n, when) => isEN ? `Saved summaries found for this file · ${n} Location${n === 1 ? '' : 's'}${when ? ' · last saved ' + when : ''}` : `พบการสรุปเดิมของไฟล์นี้ · ${n} Location${when ? ' · บันทึกล่าสุด ' + when : ''}`,
+  foundHint: isEN ? 'Left alone, they stay.' : 'ถ้าไม่กดอะไร จะใช้ค่าเดิมต่อ',
+  keep: isEN ? 'Keep' : 'ใช้ต่อ',
+  fresh: isEN ? 'Start over' : 'เริ่มใหม่',
+  clearAll: isEN ? 'Clear all summaries' : 'ล้างการสรุปทั้งหมด',
+  clearAsk: n => isEN ? `Clear the summaries of ${n} Location${n === 1 ? '' : 's'}? This can't be undone (your data stays).` : `ล้างหัวข้อสรุปของทั้ง ${n} Location? ย้อนกลับไม่ได้ (ข้อมูลไม่หาย)`,
+  clearYes: isEN ? 'Clear' : 'ล้างเลย',
+  cancel: isEN ? 'Cancel' : 'ยกเลิก',
+  eOpen: isEN ? 'Edit text' : 'แก้ไขข้อความ',
+  eSave: isEN ? 'Save' : 'บันทึก',
+  eHint: isEN ? 'A blank line starts a new paragraph.' : 'เว้นบรรทัดว่าง = ขึ้นย่อหน้าใหม่',
+  edited: isEN ? 'Edited by you' : 'แก้ไขเองแล้ว',
+  eRevert: isEN ? 'Back to automatic text' : 'กลับเป็นข้อความอัตโนมัติ',
+  eStale: isEN ? 'Settings changed after your edit — the automatic text now differs.' : 'ตั้งค่าเปลี่ยนหลังแก้ไข — ข้อความอัตโนมัติตอนนี้ต่างจากที่แก้ไว้',
+  copyAll: isEN ? 'Copy every Location' : 'คัดลอกสรุปทุก Location',
+  copiedN: n => isEN ? `Copied (${n} Location${n === 1 ? '' : 's'})` : `คัดลอกแล้ว (${n} Location)`,
+  resetLoc: loc => isEN ? `Start over for ${loc}` : `เริ่มใหม่เฉพาะ ${loc}`,
+  resetAsk: loc => isEN ? `Start ${loc} over? Its sections go back to the default (compare with Baseline). Other Locations stay.` : `เริ่มใหม่เฉพาะ ${loc}? หัวข้อจะกลับเป็นค่าเริ่มต้น (เทียบ Baseline 1 หัวข้อ) · Location อื่นไม่โดน`,
   notYet: isEN ? 'Not summarised' : 'ยังไม่สรุป',
   doneN: n => isEN ? `${n} summar${n > 1 ? 'ies' : 'y'}` : `สรุปแล้ว ${n} หัวข้อ`,
   noText: isEN ? 'incomplete' : 'ยังไม่ครบ',
@@ -196,7 +354,29 @@ function relTxt(r, isEN) {
   const by = r.kind === 'hi' && r.ratio >= 2 && r.ratio !== Infinity ? (isEN ? `${r.ratio.toFixed(1)}×` : `${r.ratio.toFixed(1)} เท่า`) : `${Math.round(Math.abs(r.p))}%`;
   return (r.kind === 'hi' ? (isEN ? 'higher ' : 'สูงกว่า ') : (isEN ? 'lower ' : 'ต่ำกว่า ')) + by;
 }
-const paras = text => text.split('\n\n').map(p => `<div class="locrep-para">${esc(p)}</div>`).join('');
+const paras = text => text.split(/\n\s*\n/).filter(p => p.trim()).map(p => `<div class="locrep-para">${esc(p)}</div>`).join('');
+
+/** the user's own wording wins over the generated text (copy, PDF, Excel all take it);
+    `stale` = the settings changed since, so the generated text is no longer what was edited */
+function withEdit(sec, r) {
+  if (r.table == null || sec.edit == null) return { ...r, auto: r.text };
+  return { ...r, auto: r.text, text: sec.edit, html: r.table + paras(sec.edit), edited: true, stale: sec.editBase !== r.text };
+}
+
+/** the result block of a section: table, then the text with "edit" / "back to automatic" */
+function resHtml(sec, r, T) {
+  if (r.table == null) return r.html;
+  if (sec._editing) {
+    const rows = Math.min(16, Math.max(4, Math.ceil(r.text.length / 95) + r.text.split('\n').length));
+    return r.table + `<div class="locrep-edit"><textarea class="locrep-ta" rows="${rows}" aria-label="${T.eOpen}">${esc(r.text)}</textarea>
+      <div class="locrep-ebar"><button type="button" class="btn locrep-esave">${T.eSave}</button><button type="button" class="btn locrep-ecancel">${T.cancel}</button><span class="locrep-ehint">${T.eHint}</span></div></div>`;
+  }
+  return r.table + paras(r.text) + `<div class="locrep-ebar">
+      ${r.edited ? `<span class="locrep-etag">${T.edited}</span>` : ''}
+      <button type="button" class="btn locrep-eopen">${T.eOpen}</button>
+      ${r.edited ? `<button type="button" class="btn locrep-erevert">${T.eRevert}</button>` : ''}
+      ${r.stale ? `<span class="locrep-estale">${T.eStale}</span>` : ''}</div>`;
+}
 
 /** one section's result: table + paragraph(s) */
 function secResult(t, L, sec, isEN, sm) {
@@ -222,7 +402,7 @@ function secResult(t, L, sec, isEN, sm) {
             : `<span class="eq">${T.none} (${r.stations.length} Station)</span>`}</td></tr>`; }).join('')}</table>`
       : `<table class="locrep-out"><tr><th>Parameter</th><th>${esc(T.thLoc(L.loc, sec.yr))}${T.mean}</th><th>${T.thRef}${T.mean}</th><th>${T.thRes}</th></tr>${res.rows.map(r =>
           `<tr><td>${esc(r.pk)}</td><td>${fmtVal(r.a)}${r.unit && r.a != null ? ' ' + esc(r.unit) : ''}</td><td>${fmtVal(r.b)}${r.unit && r.b != null ? ' ' + esc(r.unit) : ''}</td><td class="${relCls(r.rel)}">${esc(relTxt(r.rel, isEN))}</td></tr>`).join('')}</table>`;
-    return { html: table + paras(text), text };
+    return { html: table + paras(text), text, table };
   }
   if (sec.kind === 'yr') {
     const years = spanYears(locYears(sm, L.loc), sec);
@@ -235,7 +415,7 @@ function secResult(t, L, sec, isEN, sm) {
     const text = [yearParagraph(t, L.loc, c, res, isEN), exceedYearsParagraph(years, exItems, isEN)].filter(Boolean).join('\n\n');
     const table = `<table class="locrep-out"><tr><th>Parameter</th>${years.map(y => `<th>${y}</th>`).join('')}<th>${T.thChg} (${years[0]}→${years[years.length - 1]})</th></tr>${res.map(r =>
       `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${years.map(y => `<td>${fmtVal(r.by[y])}</td>`).join('')}<td class="${relCls(r.rel)}">${r.rel ? (r.rel.kind === 'eq' ? (isEN ? 'similar ' : 'ใกล้เคียง ') : r.rel.kind === 'hi' ? (isEN ? 'up ' : 'เพิ่มขึ้น ') : (isEN ? 'down ' : 'ลดลง ')) + `${r.rel.p >= 0 ? '+' : ''}${Math.round(r.rel.p)}%` : '—'}</td></tr>`).join('')}</table>`;
-    return { html: table + paras(text), text };
+    return { html: table + paras(text), text, table };
   }
   /* by column: the station's value of that column in the chosen year */
   const stGroup = new Map();
@@ -251,14 +431,14 @@ function secResult(t, L, sec, isEN, sm) {
   const patCls = p => p === 'dec' ? 'dn' : p === 'inc' ? 'up' : 'eq';
   const table = `<table class="locrep-out"><tr><th>Parameter</th>${res.groups.map(g => `<th>${esc(g.label)} <span class="locrep-n">(${g.stations.size})</span></th>`).join('')}<th>${T.thPat}</th></tr>${res.rows.map(r =>
     `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${r.by.map(v => `<td>${fmtVal(v)}</td>`).join('')}<td class="${patCls(r.pattern)}">${r.pattern ? T.pat[r.pattern] : '—'}</td></tr>`).join('')}</table>`;
-  return { html: table + paras(text), text };
+  return { html: table + paras(text), text, table };
 }
 
 /** every section of a Location, in order — for copy and PDF */
 function allResults(t, L, isEN) {
   const sm = stationMeans(projectRows(t));
   const cfg = cfgOf(t, L, sm);
-  return cfg.secs.map(sec => ({ sec, ...secResult(t, L, sec, isEN, sm) }));
+  return cfg.secs.map(sec => ({ sec, ...withEdit(sec, secResult(t, L, sec, isEN, sm)) }));
 }
 
 function secHtml(t, L, sec, i, isEN, sm) {
@@ -280,7 +460,7 @@ function secHtml(t, L, sec, i, isEN, sm) {
       </div></details>`;
   /* a div, not a label: the checklist holds labels of its own */
   const scope = `<div class="locrep-f"><span>${T.scope}</span><span class="locrep-scope">${sel('scope', opt('ex', T.sEx, sec.scope) + opt('all', T.sAll, sec.scope) + opt('pick', T.sPick, sec.scope)).replace('<select ', `<select aria-label="${T.scope}" `)}${pickList}</span></div>`;
-  const r = secResult(t, L, sec, isEN, sm);
+  const r = withEdit(sec, secResult(t, L, sec, isEN, sm));
   let ctl;
   if (sec.kind === 'ref') {
     const groups = stationsByLoc(sm);
@@ -322,7 +502,7 @@ function secHtml(t, L, sec, i, isEN, sm) {
     <div class="locrep-sh"><span class="locrep-num">${i + 1}</span><b>${esc(secTitle(sec, T))}</b>${tag}
       <button type="button" class="locrep-secdel" aria-label="${T.delSec} ${esc(secTitle(sec, T))}">× ${T.delSec}</button></div>
     ${ctl}
-    <div class="locrep-res">${r.html}</div>
+    <div class="locrep-res">${resHtml(sec, r, T)}</div>
   </section>`;
 }
 
@@ -339,6 +519,7 @@ function workspaceInner(t, L, isEN) {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
       <div class="locrep-heading"><span class="locrep-crumb">${esc(crumb)}</span><span class="locrep-big">${T.now} <b>${esc(L.loc)}</b></span></div>
       <label class="locrep-switch"><span>${T.switchLoc}</span><select class="locrep-in" data-k="active">${R.list.map(x => `<option value="${esc(x.loc)}"${x.loc === L.loc ? ' selected' : ''}>${esc(x.loc)}</option>`).join('')}</select></label>
+      <button type="button" class="btn locrep-reset">${T.resetLoc(esc(L.loc))}</button>
       <button type="button" class="btn locrep-close">${T.closeWs}</button>
     </div>
     <div class="locrep-body">
@@ -414,6 +595,7 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     if (st) st.outerHTML = repStatusHtml(t, L, LANG === 'en');
     const n = el.querySelector('.locrep-total');
     if (n) n.textContent = R.totalText(repDoneCount(t, R.list));
+    saveRep(t);
   };
   const secOf = (box, node) => {
     const cfg = R.cfg.get(box.dataset.loc);
@@ -427,6 +609,18 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
   };
 
   el.addEventListener('click', e => {
+    /* banner and clear-all (card level) */
+    if (e.target.closest('.locrep-keep')) { R.banner = null; R.rerender(); return; }
+    if (e.target.closest('.locrep-fresh') || e.target.closest('.locrep-clear-yes')) { clearAll(t); R.rerender(); return; }
+    if (e.target.closest('.locrep-clearall')) { const c = el.querySelector('.locrep-confirm'); if (c) c.hidden = !c.hidden; return; }
+    if (e.target.closest('.locrep-clear-no')) { const c = el.querySelector('.locrep-confirm'); if (c) c.hidden = true; return; }
+    const ca = e.target.closest('.locrep-copyall');
+    if (ca) {
+      const isEN = LANG === 'en', { n, text } = allText(t, isEN);
+      const was = ca.textContent;
+      if (text && navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => { ca.textContent = TX(isEN).copiedN(n); setTimeout(() => { ca.textContent = was; }, 1600); }, () => {});
+      return;
+    }
     const open = e.target.closest('.locrep-open');
     if (open) { goTo(R.active === open.dataset.loc ? null : open.dataset.loc); return; }
     const box = e.target.closest('.locrep');
@@ -434,6 +628,12 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     const cfg = R.cfg.get(box.dataset.loc);
     if (!cfg) return;
     if (e.target.closest('.locrep-close')) { goTo(null); return; }
+    if (e.target.closest('.locrep-reset')) {
+      if (!window.confirm(TX(LANG === 'en').resetAsk(box.dataset.loc))) return;
+      R.cfg.delete(box.dataset.loc);
+      redraw(box);
+      return;
+    }
     const hit = e.target.closest('.locrep-hit');
     if (hit) {
       /* a search hit fills the reference row its box sits in */
@@ -468,6 +668,23 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     }
     const sec = secOf(box, e.target);
     if (!sec) return;
+    /* edit the text of a section, or go back to the generated one */
+    const si = e.target.closest('.locrep-sec')?.dataset.s;
+    if (e.target.closest('.locrep-eopen')) {
+      sec._editing = true; redraw(box);
+      const ta = box.querySelector(`.locrep-sec[data-s="${si}"] .locrep-ta`);
+      if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      return;
+    }
+    if (e.target.closest('.locrep-ecancel')) { sec._editing = false; redraw(box); return; }
+    if (e.target.closest('.locrep-esave')) {
+      const val = box.querySelector(`.locrep-sec[data-s="${si}"] .locrep-ta`)?.value ?? '';
+      const auto = secResult(t, findL(box.dataset.loc), sec, LANG === 'en', stationMeans(projectRows(t))).text;
+      if (val.trim() === auto.trim()) { delete sec.edit; delete sec.editBase; } else { sec.edit = val.trim(); sec.editBase = auto; }
+      sec._editing = false; redraw(box);
+      return;
+    }
+    if (e.target.closest('.locrep-erevert')) { delete sec.edit; delete sec.editBase; redraw(box); return; }
     if (e.target.closest('.locrep-add')) {
       sec.refSel.push({ loc: '', st: '' });
       const si = e.target.closest('.locrep-sec').dataset.s;
@@ -513,7 +730,7 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     if (!cfg) return;
     const k = inp.dataset.k;
     if (k === 'active') { goTo(inp.value); return; }
-    if (k === 'pdf') { cfg.pdf = inp.checked; return; }
+    if (k === 'pdf') { cfg.pdf = inp.checked; saveRep(t); return; }
     const sec = secOf(box, inp);
     if (!sec) return;
     if (k === 'refLoc' || k === 'refSt') {

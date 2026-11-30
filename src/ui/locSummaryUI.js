@@ -11,7 +11,7 @@ import { getLocationOverview } from '../core/report.js';
 import { fmtVal } from '../core/analysis.js';
 import { TYPE_CFG } from '../core/standards.js';
 import { filterText, filteredBdl } from './overviewFilter.js';
-import { repButtonHtml, repPrintHtml, repStatusHtml, repDoneCount, workspaceHtml, activeLoc, wireRep } from './locReportUI.js';
+import { repButtonHtml, repPrintHtml, repStatusHtml, repDoneCount, repBannerHtml, repClearBtnHtml, repCopyAllBtnHtml, saveRep, hiddenLocs, workspaceHtml, activeLoc, wireRep } from './locReportUI.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FOLD_KEY = t => 'aer-locsum-fold-' + t;
@@ -19,9 +19,8 @@ const folded = t => { try { return localStorage.getItem(FOLD_KEY(t)) === '1'; } 
 
 export const LOCSUM_TYPES = ['sed'];
 
-/* Locations the user folded to one line (per tab, by name — kept while the page is open) */
-const HIDDEN = {};
-const hidden = t => (HIDDEN[t] ??= new Set());
+/* Locations the user folded to one line (per tab, by name — saved with the summaries) */
+const hidden = t => hiddenLocs(t);
 const doneText = (n, m, isEN) => isEN ? `${n} of ${m} summarised` : `สรุปแล้ว ${n} จาก ${m} Location`;
 
 const yearsText = ys => !ys.length ? '—' : ys.length === 1 ? String(ys[0]) : ys.length === ys[ys.length - 1] - ys[0] + 1 ? ys[0] + '–' + ys[ys.length - 1] : ys.join(', ');
@@ -191,12 +190,13 @@ export function renderLocSummary(t, rows) {
         <b>${T.title}</b>
       </button>
       <span class="locsum-meta">${list.length} Location${anyStd ? ' · ' + (isEN ? `${nEx} with exceedances` : `เกินมาตรฐาน ${nEx} Location`) : ''} · <span class="locrep-total">${doneText(repDoneCount(t, list), list.length, isEN)}</span></span>
+      ${repCopyAllBtnHtml(t, isEN)}${repClearBtnHtml(t, isEN)}
       <button type="button" class="btn locsum-hideall">${list.every(L => hidden(t).has(String(L.loc))) ? (isEN ? 'Show all' : 'แสดงทั้งหมด') : (isEN ? 'Hide all' : 'ซ่อนทั้งหมด')}</button>
       <button type="button" class="btn locsum-pdf" title="${isEN ? 'Print this summary or save it as PDF (A4 landscape)' : 'พิมพ์หรือบันทึกสรุปนี้เป็น PDF (A4 แนวนอน)'}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 18 15 15"/></svg>PDF</button>
     </div>`;
 
-  el.innerHTML = `<div class="locsum${isFolded ? ' folded' : ''}">${head}
+  el.innerHTML = `<div class="locsum${isFolded ? ' folded' : ''}">${head}${repBannerHtml(t, isEN)}
     <div class="locsum-body">${anyStd ? '' : `<p class="locsum-note">${T.noStd}</p>`}
       <div class="table-scroll">${tbl}</div>
       ${anyStd ? `<p class="locsum-legend">${T.legend}</p>` : ''}
@@ -230,6 +230,7 @@ export function renderLocSummary(t, rows) {
   }
   el._rerender = () => renderLocSummary(t, rows);
   wireRep(t, el, list, () => renderLocSummary(t, rows), n => doneText(n, list.length, isEN));
+  saveRep(t);
 }
 
 /* ── PDF: a standalone A4-landscape page printed from a hidden iframe, so the
