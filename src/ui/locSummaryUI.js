@@ -135,6 +135,8 @@ function tableHtml(list, isEN, full, t) {
           const sq = s.susp.length ? suspText(s, e.pk, isEN) : '';
           return `<span class="locsum-st${s.severe ? '' : ' mild'}${sq ? ' susp' : ''}" title="${esc(s.st)} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${ov ? ' · ' + (isEN ? 'over ' : 'เกิน ') + esc(ov) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}${sq ? ' · ⚠ ' + esc(sq) : ''}">${sq ? '<b class="locsum-warn">⚠</b>' : ''}${esc(s.st)} <i>${fmtVal(s.val)}</i>${ov ? ` <span class="locsum-ov">${esc(ov)}</span>` : ''}${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`; }).join('')}</div></div>`).join('');
     const hid = !full && hidden(t).has(String(L.loc));
+    /* build the workspace first: opening it sets up the first section, which the status below reports */
+    const ws = !full && !hid && activeLoc(t) === L.loc ? workspaceHtml(t, list, isEN) : '';
     const cls = [L.exceeding.length ? 'row-exceed' : '', !full && activeLoc(t) === L.loc && !hid ? 'locrep-cur' : '', hid ? 'locsum-hid' : ''].filter(Boolean).join(' ');
     const locCell = full ? `<td class="locsum-loc">${esc(L.loc)}</td>`
       : `<td class="locsum-loc"><button type="button" class="locsum-hide" data-loc="${esc(L.loc)}" aria-expanded="${!hid}" title="${hid ? (isEN ? 'Show details' : 'แสดงรายละเอียด') : (isEN ? 'Hide details' : 'ซ่อนรายละเอียด')}">
@@ -157,7 +159,7 @@ function tableHtml(list, isEN, full, t) {
       <td class="locsum-stdc">${stds}</td>
       <td class="locsum-exc-col">${ex}</td>
       ${full ? '' : `<td class="locrep-cell">${repButtonHtml(t, L, isEN)}${repStatusHtml(t, L, isEN)}</td>`}
-    </tr>${full ? repPrintHtml(t, L, isEN, 6) : activeLoc(t) === L.loc ? `<tr class="locrep-row"><td colspan="7">${workspaceHtml(t, list, isEN)}</td></tr>` : ''}`;
+    </tr>${full ? repPrintHtml(t, L, isEN, 6) : ws ? `<tr class="locrep-row"><td colspan="7">${ws}</td></tr>` : ''}`;
   }).join('');
   return `<table class="report-table locsum-table">
     <thead><tr><th>Location</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th>${full ? '' : `<th>${isEN ? 'Report' : 'รายงาน'}</th>`}</tr></thead>
@@ -182,6 +184,7 @@ export function renderLocSummary(t, rows) {
   const nEx = list.filter(L => L.exceeding.length).length;
   const anyStd = list.some(L => L.withStd);
 
+  const tbl = tableHtml(list, isEN, false, t); // first: it sets up an opened workspace, which the header counts
   const head = `<div class="locsum-hd">
       <button type="button" class="locsum-toggle" aria-expanded="${!isFolded}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
@@ -195,7 +198,7 @@ export function renderLocSummary(t, rows) {
 
   el.innerHTML = `<div class="locsum${isFolded ? ' folded' : ''}">${head}
     <div class="locsum-body">${anyStd ? '' : `<p class="locsum-note">${T.noStd}</p>`}
-      <div class="table-scroll">${tableHtml(list, isEN, false, t)}</div>
+      <div class="table-scroll">${tbl}</div>
       ${anyStd ? `<p class="locsum-legend">${T.legend}</p>` : ''}
     </div></div>`;
 
