@@ -182,6 +182,10 @@ const TX = isEN => ({
   ofN: (n, m) => isEN ? `(${n} of ${m} stations)` : `(${n} จาก ${m} Station)`,
   more: n => isEN ? `+ ${n} more` : `+ อีก ${n} Station`,
   less: isEN ? '− Show fewer' : '− ย่อ',
+  notYet: isEN ? 'Not summarised' : 'ยังไม่สรุป',
+  doneN: n => isEN ? `${n} summar${n > 1 ? 'ies' : 'y'}` : `สรุปแล้ว ${n} หัวข้อ`,
+  noText: isEN ? 'incomplete' : 'ยังไม่ครบ',
+  short: s => s.kind === 'ref' ? 'Baseline / REF' : s.kind === 'yr' ? (isEN ? 'Years' : 'รายปี') : s.col,
 });
 const secTitle = (s, T) => s.kind === 'ref' ? T.kRef : s.kind === 'yr' ? T.kYr : T.kCol(s.col);
 
@@ -355,6 +359,24 @@ export function repButtonHtml(t, L, isEN) {
   return `<button type="button" class="btn locrep-open${on ? ' on' : ''}" data-loc="${esc(L.loc)}" aria-pressed="${on}">${on ? '✓ ' + T.on : T.open}</button>`;
 }
 
+/** what has been summarised for a Location: "สรุปแล้ว 2 หัวข้อ" + one chip per section
+    (grey when the section has no text yet) — stays visible after the workspace is closed */
+export function repStatusHtml(t, L, isEN) {
+  const T = TX(isEN), cfg = rep(t).cfg.get(L.loc);
+  const res = cfg && cfg.secs.length ? allResults(t, L, isEN) : [];
+  const done = res.filter(r => r.text).length;
+  const inner = !res.length ? `<span class="locrep-stnone">${T.notYet}</span>`
+    : `<span class="locrep-stn${done ? ' ok' : ''}">${done ? '✓ ' : ''}${T.doneN(done)}</span>` +
+      res.map(r => `<span class="locrep-chip${r.text ? ' ok' : ''}" title="${esc(secTitle(r.sec, T))}${r.text ? '' : ' · ' + T.noText}">${esc(T.short(r.sec))}</span>`).join('');
+  return `<div class="locrep-status" data-loc="${esc(L.loc)}">${inner}</div>`;
+}
+
+/** how many Locations have at least one finished summary */
+export function repDoneCount(t, list) {
+  const R = rep(t);
+  return list.filter(L => R.cfg.get(L.loc)?.secs.length && allResults(t, L, LANG === 'en').some(r => r.text)).length;
+}
+
 /** the workspace box (goes in a row under the active Location), or '' when none is being summarised */
 export function workspaceHtml(t, list, isEN) {
   const R = rep(t);
@@ -375,16 +397,23 @@ export function repPrintHtml(t, L, isEN, ncol) {
 }
 
 /** wire the card once (event delegation); `rerender` redraws the whole card */
-export function wireRep(t, el, list, rerender) {
+export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
   const R = rep(t);
   R.list = list;
+  R.totalText = totalText;
   R.rerender = rerender; // the latest one: it closes over the current filtered rows
   if (el.dataset.repWired) return;
   el.dataset.repWired = '1';
   const findL = loc => R.list.find(L => String(L.loc) === loc);
   const redraw = box => {
     const L = findL(box.dataset.loc);
-    if (L) box.innerHTML = workspaceInner(t, L, LANG === 'en');
+    if (!L) return;
+    box.innerHTML = workspaceInner(t, L, LANG === 'en');
+    /* the status in the Location row and the card header follow the workspace */
+    const st = [...el.querySelectorAll('.locrep-status')].find(x => x.dataset.loc === String(L.loc));
+    if (st) st.outerHTML = repStatusHtml(t, L, LANG === 'en');
+    const n = el.querySelector('.locrep-total');
+    if (n) n.textContent = R.totalText(repDoneCount(t, R.list));
   };
   const secOf = (box, node) => {
     const cfg = R.cfg.get(box.dataset.loc);
@@ -509,13 +538,18 @@ export function wireRep(t, el, list, rerender) {
 
   /* the Parameter checklist: tick / untick, select all / over a standard / clear —
      the section redraws and the checklist stays open */
-  const keepOpen = (box, si, q) => {
+  const keepOpen = (box, si, q, top = 0, y = null) => {
     const d = box.querySelector(`.locrep-sec[data-s="${si}"] .locrep-pk`);
     if (!d) return;
     d.open = true;
     const qi = d.querySelector('.locrep-pkq');
-    if (qi && q) { qi.value = q; filterPk(qi); qi.focus(); }
+    if (qi && q) { qi.value = q; filterPk(qi); qi.focus({ preventScroll: true }); }
+    /* back to where the user was in the list (and on the page) */
+    const lst = d.querySelector('.locrep-pklist');
+    if (lst) lst.scrollTop = top;
+    if (y != null) window.scrollTo(window.scrollX, y);
   };
+  const listTop = node => node.closest('.locrep-pkpop')?.querySelector('.locrep-pklist')?.scrollTop || 0;
   const filterPk = qi => {
     const s = qi.value.trim().toLowerCase();
     qi.closest('.locrep-pkpop').querySelectorAll('.locrep-pklist label').forEach(l => { l.hidden = !!s && !l.textContent.toLowerCase().includes(s); });
@@ -530,8 +564,9 @@ export function wireRep(t, el, list, rerender) {
     cb.checked ? set.add(cb.value) : set.delete(cb.value);
     sec.pks = [...set];
     const si = cb.closest('.locrep-sec').dataset.s, q = cb.closest('.locrep-pkpop').querySelector('.locrep-pkq')?.value || '';
+    const top = listTop(cb), y = window.scrollY;
     redraw(box);
-    keepOpen(box, si, q);
+    keepOpen(box, si, q, top, y);
   });
   el.addEventListener('click', e => {
     const b = e.target.closest('.locrep-pkacts [data-pk]');
@@ -547,8 +582,9 @@ export function wireRep(t, el, list, rerender) {
     else { set.clear(); L.exceeding.forEach(x => set.add(x.pk)); }
     sec.pks = [...set];
     const si = b.closest('.locrep-sec').dataset.s;
+    const top = listTop(b), y = window.scrollY;
     redraw(box);
-    keepOpen(box, si, q);
+    keepOpen(box, si, q, top, y);
   });
   el.addEventListener('input', e => { const qi = e.target.closest('.locrep-pkq'); if (qi) filterPk(qi); });
   /* +/− on a long station list: no redraw, just flip the list (and remember it for this section) */

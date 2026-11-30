@@ -11,13 +11,18 @@ import { getLocationOverview } from '../core/report.js';
 import { fmtVal } from '../core/analysis.js';
 import { TYPE_CFG } from '../core/standards.js';
 import { filterText, filteredBdl } from './overviewFilter.js';
-import { repButtonHtml, repPrintHtml, workspaceHtml, activeLoc, wireRep } from './locReportUI.js';
+import { repButtonHtml, repPrintHtml, repStatusHtml, repDoneCount, workspaceHtml, activeLoc, wireRep } from './locReportUI.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FOLD_KEY = t => 'aer-locsum-fold-' + t;
 const folded = t => { try { return localStorage.getItem(FOLD_KEY(t)) === '1'; } catch (e) { return false; } };
 
 export const LOCSUM_TYPES = ['sed'];
+
+/* Locations the user folded to one line (per tab, by name — kept while the page is open) */
+const HIDDEN = {};
+const hidden = t => (HIDDEN[t] ??= new Set());
+const doneText = (n, m, isEN) => isEN ? `${n} of ${m} summarised` : `สรุปแล้ว ${n} จาก ${m} Location`;
 
 const yearsText = ys => !ys.length ? '—' : ys.length === 1 ? String(ys[0]) : ys.length === ys[ys.length - 1] - ys[0] + 1 ? ys[0] + '–' + ys[ys.length - 1] : ys.join(', ');
 function stdName(s, isEN) {
@@ -129,15 +134,29 @@ function tableHtml(list, isEN, full, t) {
         `<div class="locsum-sts">${e.stations.map(s => { const ov = s.over.map(x => shortStd(x, isEN)).join(', ');
           const sq = s.susp.length ? suspText(s, e.pk, isEN) : '';
           return `<span class="locsum-st${s.severe ? '' : ' mild'}${sq ? ' susp' : ''}" title="${esc(s.st)} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${ov ? ' · ' + (isEN ? 'over ' : 'เกิน ') + esc(ov) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}${sq ? ' · ⚠ ' + esc(sq) : ''}">${sq ? '<b class="locsum-warn">⚠</b>' : ''}${esc(s.st)} <i>${fmtVal(s.val)}</i>${ov ? ` <span class="locsum-ov">${esc(ov)}</span>` : ''}${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`; }).join('')}</div></div>`).join('');
-    const cls = [L.exceeding.length ? 'row-exceed' : '', !full && activeLoc(t) === L.loc ? 'locrep-cur' : ''].filter(Boolean).join(' ');
+    const hid = !full && hidden(t).has(String(L.loc));
+    const cls = [L.exceeding.length ? 'row-exceed' : '', !full && activeLoc(t) === L.loc && !hid ? 'locrep-cur' : '', hid ? 'locsum-hid' : ''].filter(Boolean).join(' ');
+    const locCell = full ? `<td class="locsum-loc">${esc(L.loc)}</td>`
+      : `<td class="locsum-loc"><button type="button" class="locsum-hide" data-loc="${esc(L.loc)}" aria-expanded="${!hid}" title="${hid ? (isEN ? 'Show details' : 'แสดงรายละเอียด') : (isEN ? 'Hide details' : 'ซ่อนรายละเอียด')}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="6 9 12 15 18 9"/></svg></button><span class="locsum-locname">${esc(L.loc)}</span></td>`;
+    if (hid) {
+      /* folded: one line with the counts, the report status stays */
+      const exTxt = !L.withStd ? '' : L.exceeding.length
+        ? ` · <span class="chip chip-exceed">${isEN ? `${L.exceeding.length} exceeding` : `เกิน ${L.exceeding.length} parameter`}</span> <span class="locsum-sub">${esc(L.exceeding.map(e => e.pk).join(', '))}</span>`
+        : ` · <span class="chip chip-ok">${isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'}</span>`;
+      return `<tr class="${cls}">${locCell}
+        <td class="locsum-yr">${esc(yearsText(L.years))}</td>
+        <td colspan="4" class="locsum-fold">${L.stations.length} Station · ${L.params.length} Parameter${exTxt}</td>
+        <td class="locrep-cell">${repButtonHtml(t, L, isEN)}${repStatusHtml(t, L, isEN)}</td></tr>`;
+    }
     return `<tr${cls ? ` class="${cls}"` : ''}>
-      <td class="locsum-loc">${esc(L.loc)}</td>
+      ${locCell}
       <td class="locsum-yr">${esc(yearsText(L.years))}</td>
       <td class="locsum-n">${L.stations.length}<div class="locsum-sub" title="${esc(L.stations.join(', '))}">${esc(stList)}</div></td>
       <td class="locsum-n">${L.params.length}<div class="locsum-sub">${isEN ? `${L.withStd} with a standard` : `มีมาตรฐาน ${L.withStd}`}</div></td>
       <td class="locsum-stdc">${stds}</td>
       <td class="locsum-exc-col">${ex}</td>
-      ${full ? '' : `<td class="locrep-cell">${repButtonHtml(t, L, isEN)}</td>`}
+      ${full ? '' : `<td class="locrep-cell">${repButtonHtml(t, L, isEN)}${repStatusHtml(t, L, isEN)}</td>`}
     </tr>${full ? repPrintHtml(t, L, isEN, 6) : activeLoc(t) === L.loc ? `<tr class="locrep-row"><td colspan="7">${workspaceHtml(t, list, isEN)}</td></tr>` : ''}`;
   }).join('');
   return `<table class="report-table locsum-table">
@@ -168,7 +187,8 @@ export function renderLocSummary(t, rows) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
         <b>${T.title}</b>
       </button>
-      <span class="locsum-meta">${list.length} Location${anyStd ? ' · ' + (isEN ? `${nEx} with exceedances` : `เกินมาตรฐาน ${nEx} Location`) : ''}</span>
+      <span class="locsum-meta">${list.length} Location${anyStd ? ' · ' + (isEN ? `${nEx} with exceedances` : `เกินมาตรฐาน ${nEx} Location`) : ''} · <span class="locrep-total">${doneText(repDoneCount(t, list), list.length, isEN)}</span></span>
+      <button type="button" class="btn locsum-hideall">${list.every(L => hidden(t).has(String(L.loc))) ? (isEN ? 'Show all' : 'แสดงทั้งหมด') : (isEN ? 'Hide all' : 'ซ่อนทั้งหมด')}</button>
       <button type="button" class="btn locsum-pdf" title="${isEN ? 'Print this summary or save it as PDF (A4 landscape)' : 'พิมพ์หรือบันทึกสรุปนี้เป็น PDF (A4 แนวนอน)'}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 18 15 15"/></svg>PDF</button>
     </div>`;
@@ -186,7 +206,27 @@ export function renderLocSummary(t, rows) {
     el.querySelector('.locsum-toggle').setAttribute('aria-expanded', String(!nowFolded));
   });
   el.querySelector('.locsum-pdf').addEventListener('click', () => printLocSummary(t, rows));
-  wireRep(t, el, list, () => renderLocSummary(t, rows));
+  el.querySelector('.locsum-hideall').addEventListener('click', () => {
+    const H = hidden(t), all = list.every(L => H.has(String(L.loc)));
+    list.forEach(L => all ? H.delete(String(L.loc)) : H.add(String(L.loc)));
+    renderLocSummary(t, rows);
+  });
+  /* hide / show one Location (wired once; the card is redrawn) */
+  if (!el.dataset.hideWired) {
+    el.dataset.hideWired = '1';
+    el.addEventListener('click', e => {
+      const b = e.target.closest('.locsum-hide');
+      if (b) { const H = hidden(t); H.has(b.dataset.loc) ? H.delete(b.dataset.loc) : H.add(b.dataset.loc); el._rerender?.(); return; }
+      /* "Summarise" on a folded Location opens it first (capture: runs before the workspace handler) */
+      const o = e.target.closest('.locrep-open');
+      if (o && hidden(t).delete(o.dataset.loc) && activeLoc(t) === o.dataset.loc) {
+        /* folded while being summarised: just unfold, keep the workspace open */
+        e.stopPropagation(); el._rerender?.();
+      }
+    }, true);
+  }
+  el._rerender = () => renderLocSummary(t, rows);
+  wireRep(t, el, list, () => renderLocSummary(t, rows), n => doneText(n, list.length, isEN));
 }
 
 /* ── PDF: a standalone A4-landscape page printed from a hidden iframe, so the
