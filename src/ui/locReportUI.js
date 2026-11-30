@@ -116,7 +116,7 @@ function load(t, R) {
   data.cfg.forEach(([loc, c]) => {
     if (!stOf.has(String(loc)) || !c || !Array.isArray(c.secs)) return;
     const years = [...yrOf.get(String(loc))].sort((a, b) => a - b), last = years[years.length - 1] ?? null;
-    const secs = c.secs.filter(sec => sec && (sec.kind === 'ref' || sec.kind === 'yr' || (sec.kind === 'col' && cols.includes(sec.col)))).map(sec => {
+    const secs = c.secs.filter(sec => sec && (sec.kind === 'ref' || sec.kind === 'yr' || (sec.kind === 'col' && (sec.between === 'loc' || cols.includes(sec.col))))).map(sec => {
       if (sec.kind === 'ref') {
         sec.refSel = (sec.refSel || []).filter(x => x && stOf.has(String(x.loc)) && (!x.st || stOf.get(String(x.loc)).has(String(x.st))));
         if (!sec.refSel.length) sec.refSel.push({ loc: '', st: '' });
@@ -252,9 +252,12 @@ function newSec(kind, L, sm, col) {
 }
 /** the Area column, when the file has one that can group stations */
 const areaCol = t => { const c = getColVal(B(t), 'area'); return c && groupColumns(t).includes(c) ? c : null; };
+/* "compare between": a Project's Fields (between: true, the Area column) or a Field's Locations (between: 'loc') */
+const betweenSec = (t, L, sm) => LV(t) === 'field' ? { ...newSec('col', L, sm, 'Location'), between: 'loc' }
+  : LV(t) === 'proj' && areaCol(t) ? { ...newSec('col', L, sm, areaCol(t)), between: true } : null;
+const BETWEEN = { loc: 'Location', true: 'Field' };
 function firstSec(t, L, sm) {
-  if (LV(t) === 'proj' && areaCol(t)) return { ...newSec('col', L, sm, areaCol(t)), between: true };
-  return newSec('ref', L, sm);
+  return betweenSec(t, L, sm) || newSec('ref', L, sm);
 }
 function cfgOf(t, L, sm) {
   const R = rep(t);
@@ -303,7 +306,7 @@ const TX = isEN => ({
   title: isEN ? 'Report summary' : 'สรุปรายงาน',
   now: n => isEN ? `Summarising · ${n}:` : `กำลังสรุป · ${n}:`,
   switchLoc: n => isEN ? `Switch ${n}` : `เปลี่ยน ${n}`,
-  kBetween: isEN ? 'Compare the Fields' : 'เทียบระหว่าง Field',
+  kBetween: (u = 'Field') => isEN ? `Compare the ${u}s` : `เทียบระหว่าง ${u}`,
   closeWs: isEN ? 'Close' : 'ปิด',
   kRef: isEN ? 'Compare with reference / baseline' : 'เทียบ Reference / Baseline',
   kYr: isEN ? 'Change over the years' : 'เปรียบเทียบรายปี',
@@ -396,9 +399,9 @@ const TX = isEN => ({
   notYet: isEN ? 'Not summarised' : 'ยังไม่สรุป',
   doneN: n => isEN ? `${n} summar${n > 1 ? 'ies' : 'y'}` : `สรุปแล้ว ${n} หัวข้อ`,
   noText: isEN ? 'incomplete' : 'ยังไม่ครบ',
-  short: s => s.kind === 'ref' ? 'Baseline / REF' : s.kind === 'yr' ? (isEN ? 'Years' : 'รายปี') : s.between ? (isEN ? 'Between Fields' : 'ระหว่าง Field') : s.col,
+  short: s => s.kind === 'ref' ? 'Baseline / REF' : s.kind === 'yr' ? (isEN ? 'Years' : 'รายปี') : s.between ? (isEN ? `Between ${BETWEEN[s.between]}s` : `ระหว่าง ${BETWEEN[s.between]}`) : s.col,
 });
-const secTitle = (s, T) => s.kind === 'ref' ? T.kRef : s.kind === 'yr' ? T.kYr : s.between ? T.kBetween : T.kCol(s.col);
+const secTitle = (s, T) => s.kind === 'ref' ? T.kRef : s.kind === 'yr' ? T.kYr : s.between ? T.kBetween(BETWEEN[s.between]) : T.kCol(s.col);
 
 const relCls = r => !r ? '' : r.kind === 'hi' ? 'up' : r.kind === 'lo' ? 'dn' : 'eq';
 function relTxt(r, isEN) {
@@ -495,19 +498,20 @@ function secResult(t, L, sec, isEN, sm) {
   const stGroup = new Map();
   rowsOf(t).forEach(r => {
     if (r.loc !== L.loc || r.yr !== sec.yr || r.st == null || stGroup.has(r.st)) return;
-    const v = r.src?.[sec.col];
+    const v = sec.between === 'loc' ? r.loc0 : r.src?.[sec.col];
     if (v != null && String(v).trim() !== '') stGroup.set(r.st, v);
   });
   if (!stGroup.size) return { html: `<p class="locrep-err">${T.noCol}</p>`, text: '' };
-  const res = compareByColumn(sm, L.loc, stGroup, { col: sec.col, yr: sec.yr, pks, pct: sec.pct });
+  const res = compareByColumn(sm, L.loc, stGroup, { col: sec.col, yr: sec.yr, pks, pct: sec.pct, text: !!sec.between });
   sec._numeric = res.numeric;
   /* like every section: what went over a standard that year — here split by the column's groups,
      with the Baseline count rule (up to thr % of the Location's stations are named) */
   if (sec.thr == null) sec.thr = 10;
   const byGroup = exceedByGroup(res.groups, exceedItems(t, L, sec.yr, pks));
   const exOf = new Map(byGroup.map(it => [it.pk, new Map(it.per.map(p => [p.label, p]))]));
-  const colName = sec.between ? 'Field' : sec.col;
-  const text = [columnParagraph(B(t), L.loc, { col: colName, yr: sec.yr }, res, isEN), columnExceedParagraph(sec.yr, colName, byGroup, sec.thr, isEN, !!sec.between, LV(t) === 'proj' ? 'none' : 'station')].filter(Boolean).join('\n\n');
+  const colName = sec.between ? BETWEEN[sec.between] : sec.col;
+  const names = LV(t) === 'proj' ? 'none' : LV(t) === 'field' ? 'group' : 'station';
+  const text = [columnParagraph(B(t), L.loc, { col: colName, yr: sec.yr, unit: sec.between ? colName : null }, res, isEN), columnExceedParagraph(sec.yr, colName, byGroup, sec.thr, isEN, !!sec.between, names)].filter(Boolean).join('\n\n');
   const patCls = p => p === 'dec' ? 'dn' : p === 'inc' ? 'up' : 'eq';
   const table = `<table class="locrep-out"><tr><th>Parameter</th>${res.groups.map(g => `<th>${esc(g.label)} <span class="locrep-n">(${g.stations.size})</span></th>`).join('')}<th>${T.thPat}</th></tr>${res.rows.map(r =>
     `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${r.by.map((v, gi) => { const p = exOf.get(r.pk)?.get(res.groups[gi].label);
@@ -571,7 +575,7 @@ function secHtml(t, L, sec, i, isEN, sm) {
       </div>`;
   } else {
     ctl = `<div class="locrep-ctls">
-        ${field(T.col, sel('col', groupColumns(t).map(c => opt(c, c, sec.col)).join('')))}
+        ${sec.between ? '' : field(T.col, sel('col', groupColumns(t).map(c => opt(c, c, sec.col)).join('')))}
         ${field(T.year, sel('yr', years.map(y => opt(y, y, sec.yr)).join('')))}
         ${scope}
         ${pct(T.pctRef, 'pct', 500)}
@@ -612,7 +616,7 @@ function workspaceInner(t, L, isEN) {
     <div class="locrep-body">
       ${cfg.secs.length ? cfg.secs.map((s, i) => secHtml(t, L, s, i, isEN, sm)).join('') : `<p class="locrep-emptysec">${T.empty}</p>`}
       <div class="locrep-addsec"><span class="locrep-plus" aria-hidden="true">+</span><span>${T.addSec}</span>
-        <select class="locrep-addsel" aria-label="${T.addSec}">${opt('', T.addPick)}${lv === 'proj' && areaCol(t) ? opt('between', T.kBetween) : ''}${opt('ref', T.kRef)}${opt('yr', T.kYr)}
+        <select class="locrep-addsel" aria-label="${T.addSec}">${opt('', T.addPick)}${betweenSec(t, L, sm) ? opt('between', T.kBetween(lv === 'field' ? 'Location' : 'Field')) : ''}${opt('ref', T.kRef)}${opt('yr', T.kYr)}
           <optgroup label="${esc(T.byCols)}">${cols.length ? cols.map(c => opt('col:' + c, c)).join('') : `<option value="" disabled>${T.noCols}</option>`}</optgroup></select>
         <button type="button" class="btn locrep-addbtn">${T.addBtn}</button><span class="locrep-adderr" aria-live="polite"></span></div>
       <div class="locrep-acts"><button type="button" class="btn locrep-copy">${T.copy}</button>
@@ -736,7 +740,7 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
       if (!v) { box.querySelector('.locrep-adderr').textContent = TX(LANG === 'en').addErr; return; }
       const L = findL(box.dataset.loc);
       const sm = stationMeans(rowsOf(t));
-      cfg.secs.push(v === 'between' ? { ...newSec('col', L, sm, areaCol(t)), between: true } : v.startsWith('col:') ? newSec('col', L, sm, v.slice(4)) : newSec(v, L, sm));
+      cfg.secs.push(v === 'between' ? betweenSec(t, L, sm) : v.startsWith('col:') ? newSec('col', L, sm, v.slice(4)) : newSec(v, L, sm));
       redraw(box);
       box.querySelector(`.locrep-sec[data-s="${cfg.secs.length - 1}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;

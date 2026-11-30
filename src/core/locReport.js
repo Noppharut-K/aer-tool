@@ -350,7 +350,7 @@ export function isNumericCol(values) {
  */
 export function compareByColumn(sm, loc, stGroup, cfg) {
   const vals = [...stGroup.values()];
-  const numeric = isNumericCol(vals);
+  const numeric = !cfg.text && isNumericCol(vals); // cfg.text: named groups (Locations, Fields) never become number bands
   let groups; // [{ key, label, stations: Set }]
   if (numeric) {
     const pts = [...stGroup].map(([st, v]) => ({ st, n: leadNumber(v), label: String(v).trim() })).filter(p => p.n != null).sort((a, b) => a.n - b.n);
@@ -394,9 +394,14 @@ export function compareByColumn(sm, loc, stGroup, cfg) {
 export function columnParagraph(t, loc, cfg, res, isEN) {
   const med = MEDIUM[t] || MEDIUM.sed;
   const labels = res.groups.map(g => g.label);
-  const head = isEN
-    ? `${med.en[0].toUpperCase() + med.en.slice(1)} at ${loc} in ${cfg.yr} by ${cfg.col} (${labels.length} groups: ${list(labels, isEN)}): `
-    : `เมื่อพิจารณาตาม ${cfg.col} บริเวณ ${loc} ปี ${cfg.yr} (${labels.length} กลุ่ม: ${list(labels, isEN)}) พบว่า `;
+  /* cfg.unit: the groups are Locations / Fields — "เมื่อเปรียบเทียบระหว่าง Location ของ Field-North …" */
+  const gw = cfg.unit ? (isEN ? `${cfg.unit}s` : cfg.unit) : (isEN ? 'groups' : 'กลุ่ม');
+  const head = cfg.unit
+    ? (isEN ? `${med.en[0].toUpperCase() + med.en.slice(1)} at ${loc} in ${cfg.yr}, ${cfg.unit} by ${cfg.unit} (${labels.length} ${gw}: ${list(labels, isEN)}): `
+      : `เมื่อเปรียบเทียบระหว่าง ${cfg.unit} ของ ${loc} ปี ${cfg.yr} (${labels.length} ${gw}: ${list(labels, isEN)}) พบว่า `)
+    : isEN
+      ? `${med.en[0].toUpperCase() + med.en.slice(1)} at ${loc} in ${cfg.yr} by ${cfg.col} (${labels.length} groups: ${list(labels, isEN)}): `
+      : `เมื่อพิจารณาตาม ${cfg.col} บริเวณ ${loc} ปี ${cfg.yr} (${labels.length} กลุ่ม: ${list(labels, isEN)}) พบว่า `;
   if (res.groups.length < 2) return isEN ? `${cfg.col} has only one value at ${loc} in ${cfg.yr}.` : `${cfg.col} มีค่าเดียวที่ ${loc} ปี ${cfg.yr} จึงเปรียบเทียบไม่ได้`;
   const parts = [], flat = [], none = [], short = [];
   res.rows.forEach(r => {
@@ -416,7 +421,7 @@ export function columnParagraph(t, loc, cfg, res, isEN) {
         : `${r.pk} มีค่าเฉลี่ยสูงสุดที่ ${res.groups[hi.i].label} (${u(hi.v, r.unit)}) และต่ำสุดที่ ${res.groups[lo.i].label} (${u(lo.v, r.unit)})`);
     }
   });
-  if (flat.length) parts.push(isEN ? `${list(flat, isEN)} ${flat.length > 1 ? 'are' : 'is'} similar across the groups` : `${parts.length ? 'ส่วน ' : ''}${list(flat, isEN)} มีค่าใกล้เคียงกันทุกกลุ่ม`);
+  if (flat.length) parts.push(isEN ? `${list(flat, isEN)} ${flat.length > 1 ? 'are' : 'is'} similar across the ${gw}` : `${parts.length ? 'ส่วน ' : ''}${list(flat, isEN)} มีค่าใกล้เคียงกันทุก${cfg.unit ? ' ' : ''}${gw}`);
   if (none.length) parts.push(isEN ? `${list(none, isEN)} show${none.length > 1 ? '' : 's'} no clear pattern with ${cfg.col}` : `${list(none, isEN)} ไม่พบรูปแบบที่ชัดเจนตาม ${cfg.col}`);
   const tail = short.length ? (isEN ? ` ${list(short, isEN)}: not enough groups with data.` : ` ${list(short, isEN)} มีข้อมูลไม่พอเปรียบเทียบ`) : '';
   return head + parts.join(isEN ? '; ' : ' ') + (isEN ? '.' : '') + tail;
