@@ -99,28 +99,31 @@ const MEDIUM = { sed: { th: 'ตะกอนดิน', en: 'sediment' }, sea: {
 const list = (a, isEN) => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + (isEN ? ' and ' : ' และ ') + a[a.length - 1];
 
 /** how many stations, worded for the sentence it sits in (TH word order differs per verb) */
-function who(n, m, isEN) {
-  if (isEN) return n === m ? `every station (${m})` : n > m / 2 ? `most stations (${n} of ${m})` : `${n} of ${m} stations`;
+/* the unit being counted: stations (default) or, in a Field, whole Locations */
+const ST = { th: 'สถานี', sp: '', pre: 'สถานี ', en1: 'station', en: 'stations' };
+const unitOf = name => ({ th: name, sp: ' ', pre: ' ', en1: name, en: name + 's' }); // 'Location' in a Field, 'Field' in a Project
+function who(n, m, isEN, U = ST) {
+  if (isEN) return n === m ? `every ${U.en1} (${m})` : n > m / 2 ? `most ${U.en} (${n} of ${m})` : `${n} of ${m} ${U.en}`;
   return n === m ? 'all' : n > m / 2 ? 'most' : 'some';
 }
-const whoTh = (n, m, kind) => kind === 'all' ? `ทุกสถานี (${m} สถานี)` : kind === 'most' ? `สถานีส่วนใหญ่ (${n} จาก ${m} สถานี)` : `${n} จาก ${m} สถานี`;
+const whoTh = (n, m, kind, U = ST) => kind === 'all' ? `ทุก${U.sp}${U.th} (${m} ${U.th})` : kind === 'most' ? `${U.th}${U.sp}ส่วนใหญ่ (${n} จาก ${m} ${U.th})` : `${n} จาก ${m} ${U.th}`;
 /** which way the off stations go: 'สูงกว่า' / 'ต่ำกว่า' / 'ต่างจาก' (+ "(สูงกว่า 5 สถานี และต่ำกว่า 1 สถานี)" when mixed).
     The paragraph gives no % — the table has those. */
-function direction(off, isEN) {
+function direction(off, isEN, U = ST) {
   const hi = off.filter(s => s.rel.kind === 'hi').length, lo = off.length - hi;
   if (!lo) return { verb: isEN ? 'higher than' : 'สูงกว่า', mix: '' };
   if (!hi) return { verb: isEN ? 'lower than' : 'ต่ำกว่า', mix: '' };
-  return { verb: isEN ? 'different from' : 'ต่างจาก', mix: isEN ? `, higher at ${hi} and lower at ${lo}` : ` โดยสูงกว่า ${hi} สถานี และต่ำกว่า ${lo} สถานี` };
+  return { verb: isEN ? 'different from' : 'ต่างจาก', mix: isEN ? `, higher at ${hi} and lower at ${lo}` : ` โดยสูงกว่า ${hi} ${U.th} และต่ำกว่า ${lo} ${U.th}` };
 }
 /** the other stations: named only while they are the smaller group and no more
     than `thr` % of all stations; past that they are summed up as a group */
-function restTxt(rest, nOther, isEN, what, thr = 10) {
+function restTxt(rest, nOther, isEN, what, thr = 10, U = ST) {
   if (!rest.length) return '';
   const many = rest.length / (rest.length + nOther) * 100 > thr;
-  if (rest.length <= nOther && !many) return isEN ? `, while ${list(rest, isEN)} ${rest.length > 1 ? 'are' : 'is'} ${what}` : ` ในขณะที่สถานี ${list(rest, isEN)} ${what}`;
+  if (rest.length <= nOther && !many) return isEN ? `, while ${list(rest, isEN)} ${rest.length > 1 ? 'are' : 'is'} ${what}` : ` ในขณะที่${U.pre}${list(rest, isEN)} ${what}`;
   const m = rest.length + nOther;
-  if (rest.length > m / 2) return isEN ? `; most stations (${rest.length} of ${m}) are ${what}` : ` ส่วนสถานีส่วนใหญ่ (${rest.length} จาก ${m} สถานี) ${what}`;
-  return isEN ? `; the other ${rest.length} are ${what}` : ` ส่วนอีก ${rest.length} สถานี${what}`;
+  if (rest.length > m / 2) return isEN ? `; most ${U.en} (${rest.length} of ${m}) are ${what}` : ` ส่วน${U.sp}${U.th}${U.sp}ส่วนใหญ่ (${rest.length} จาก ${m} ${U.th}) ${what}`;
+  return isEN ? `; the other ${rest.length} are ${what}` : ` ส่วนอีก ${rest.length} ${U.th}${U.sp}${what}`;
 }
 
 /**
@@ -169,7 +172,7 @@ export function exceedByGroup(groups, items) {
  *  ส่วนกลุ่ม 2000–2500 ไม่เกินเกณฑ์". Counts only — station names are on the card.
  * Works for any column: numeric bands or text values alike.
  */
-export function columnExceedParagraph(yr, col, byGroup, thr, isEN, plain = false) {
+export function columnExceedParagraph(yr, col, byGroup, thr, isEN, plain = false, names = 'station') {
   const items = byGroup.filter(it => it.per.length);
   if (!items.length) return '';
   const head = isEN ? `Against the standards in ${yr}, by ${col}: ` : `เมื่อเทียบกับเกณฑ์มาตรฐาน ปี ${yr} แยกตาม ${col} พบว่า `;
@@ -187,7 +190,14 @@ export function columnExceedParagraph(yr, col, byGroup, thr, isEN, plain = false
     if (!hit.length) { clean.push(it.pk); return; }
     /* same rule as Baseline, over the whole Location: up to thr % of its stations → name them (with their group) */
     const nAll = hit.reduce((a, p) => a + p.n, 0), mAll = it.per.reduce((a, p) => a + p.m, 0);
-    if (nAll / mAll * 100 <= thr) {
+    /* names = 'station' (Location card), 'group' (a Field: name the Locations with their counts)
+       or 'none' (a Project: counts per Field only) */
+    if (names === 'group' && nAll / mAll * 100 <= thr) {
+      const named = hit.map(p => `${g(p.label)} (${isEN ? `${p.n} of ${p.m} stations` : `${p.n} จาก ${p.m} สถานี`})`);
+      parts.push(isEN ? `${it.pk} exceeds at ${list(named, isEN)}` : `${it.pk} เกินเกณฑ์ที่ ${list(named, isEN)}`);
+      return;
+    }
+    if (names === 'station' && nAll / mAll * 100 <= thr) {
       const named = hit.flatMap(p => p.ex.map(x => isEN ? `${x.st} (${g(p.label)}, ${u(x.val, it.unit)}, over ${x.tier})` : `${x.st} (${g(p.label)}, ${u(x.val, it.unit)}, เกิน ${x.tier})`));
       parts.push(isEN ? `${it.pk} exceeds at ${list(named, isEN)}` : `${it.pk} เกินเกณฑ์ที่สถานี ${list(named, isEN)}`);
       return;
@@ -240,15 +250,20 @@ export function refParagraph(t, loc, cfg, res, isEN) {
     const inner = [isEN ? `${g.stations.length} stations` : `${g.stations.length} สถานี`, yrsTxt(ys)].filter(Boolean).join(', ');
     return (isEN ? `all of ${g.loc}` : `${g.loc} ทุกสถานี`) + ` (${inner})`;
   }).join(', ');
-  const nSt = Math.max(0, ...res.rows.map(r => r.nA));
+  /* per Location / Field: the units are counted in nA, the real stations come in cfg.nSt */
+  const nU = Math.max(0, ...res.rows.map(r => r.nA)), byUnit = cfg.basis === 'loc' && cfg.nSt != null;
+  const nSt = byUnit ? cfg.nSt : nU;
+  const cnt = isEN ? `${nSt} stations${byUnit ? `, ${nU} ${cfg.unit || 'Location'}s` : ''}` : `${nSt} สถานี${byUnit ? `, ${nU} ${cfg.unit || 'Location'}` : ''}`;
   const head = isEN
-    ? `${med.en[0].toUpperCase() + med.en.slice(1)} at ${loc} in ${cfg.yr} (${nSt} stations) compared with the reference ${refsTxt}: `
-    : `ผลการตรวจวัดคุณภาพ${med.th}บริเวณ ${loc} ปี ${cfg.yr} (${nSt} สถานี) เมื่อเทียบกับสถานีอ้างอิง ${refsTxt} พบว่า `;
+    ? `${med.en[0].toUpperCase() + med.en.slice(1)} at ${loc} in ${cfg.yr} (${cnt}) compared with the reference ${refsTxt}: `
+    : `ผลการตรวจวัดคุณภาพ${med.th}บริเวณ ${loc} ปี ${cfg.yr} (${cnt}) เมื่อเทียบกับสถานีอ้างอิง ${refsTxt} พบว่า `;
   const noRef = res.rows.filter(r => r.b == null).map(r => r.pk);
   const tail = noRef.length ? (isEN ? ` No reference value for ${list(noRef, isEN)}.` : ` ไม่มีค่าอ้างอิงของ ${list(noRef, isEN)}`) : '';
   if (!rows.length) return head + (isEN ? 'no parameter has values at both.' : 'ไม่มี parameter ที่มีค่าทั้งสองฝั่ง') + tail;
 
-  if (cfg.basis === 'station') {
+  if (cfg.basis === 'station' || cfg.basis === 'loc') {
+    /* per station, or (in a Field) per Location — the same rule with a different unit */
+    const U = cfg.basis === 'loc' ? unitOf(cfg.unit || 'Location') : ST;
     const parts = [], same = [];
     rows.forEach(r => {
       const off = r.stations.filter(s => s.rel && s.rel.kind !== 'eq');
@@ -260,20 +275,20 @@ export function refParagraph(t, loc, cfg, res, isEN) {
         /* a few stations: name each one, by direction */
         const hi = off.filter(s => s.rel.kind === 'hi'), lo = off.filter(s => s.rel.kind === 'lo');
         const bits = [];
-        if (hi.length) bits.push(isEN ? `higher than the reference ${ref} at ${named(hi)}` : `มีค่าสูงกว่าค่าอ้างอิง ${ref} ที่สถานี ${named(hi)}`);
-        if (lo.length) bits.push(isEN ? `lower${hi.length ? '' : ` than the reference ${ref}`} at ${named(lo)}` : `มีค่าต่ำกว่า${hi.length ? '' : `ค่าอ้างอิง ${ref} `}ที่สถานี ${named(lo)}`);
-        parts.push(`${r.pk} ${bits.join(isEN ? ', and ' : ' และ')}${restTxt(sim, off.length, isEN, isEN ? 'similar to the reference' : 'มีค่าใกล้เคียงกับค่าอ้างอิง', cfg.thr)}`);
+        if (hi.length) bits.push(isEN ? `higher than the reference ${ref} at ${named(hi)}` : `มีค่าสูงกว่าค่าอ้างอิง ${ref} ที่${U.pre}${named(hi)}`);
+        if (lo.length) bits.push(isEN ? `lower${hi.length ? '' : ` than the reference ${ref}`} at ${named(lo)}` : `มีค่าต่ำกว่า${hi.length ? '' : `ค่าอ้างอิง ${ref} `}ที่${U.pre}${named(lo)}`);
+        parts.push(`${r.pk} ${bits.join(isEN ? ', and ' : ' และ')}${restTxt(sim, off.length, isEN, isEN ? 'similar to the reference' : 'มีค่าใกล้เคียงกับค่าอ้างอิง', cfg.thr, U)}`);
         return;
       }
       /* many stations: count them, and name the similar ones if they are the smaller group */
-      const d = direction(off, isEN);
+      const d = direction(off, isEN, U);
       parts.push(isEN
-        ? `${r.pk} is ${d.verb} the reference ${ref} at ${who(off.length, r.stations.length, isEN)}${d.mix}${restTxt(sim, off.length, isEN, 'similar to the reference', cfg.thr)}`
-        : (() => { const k = who(off.length, r.stations.length, false), w = whoTh(off.length, r.stations.length, k);
-            return `${r.pk} ${k === 'some' ? `มี ${w} ที่มีค่า` : `${w} มีค่า`}${d.verb}ค่าอ้างอิง ${ref}${d.mix}${restTxt(sim, off.length, isEN, 'มีค่าใกล้เคียงกับค่าอ้างอิง', cfg.thr)}`; })());
+        ? `${r.pk} is ${d.verb} the reference ${ref} at ${who(off.length, r.stations.length, isEN, U)}${d.mix}${restTxt(sim, off.length, isEN, 'similar to the reference', cfg.thr, U)}`
+        : (() => { const k = who(off.length, r.stations.length, false), w = whoTh(off.length, r.stations.length, k, U);
+            return `${r.pk} ${k === 'some' ? `มี ${w} ที่มีค่า` : `${w} มีค่า`}${d.verb}ค่าอ้างอิง ${ref}${d.mix}${restTxt(sim, off.length, isEN, 'มีค่าใกล้เคียงกับค่าอ้างอิง', cfg.thr, U)}`; })());
     });
     let s = parts.join(isEN ? '; ' : ' ');
-    if (same.length) s += (parts.length ? (isEN ? '; ' : ' ส่วน ') : '') + (isEN ? `${list(same, isEN)} ${same.length > 1 ? 'are' : 'is'} similar to the reference at every station` : `${list(same, isEN)} มีค่าใกล้เคียงกับค่าอ้างอิงทุกสถานี`);
+    if (same.length) s += (parts.length ? (isEN ? '; ' : ' ส่วน ') : '') + (isEN ? `${list(same, isEN)} ${same.length > 1 ? 'are' : 'is'} similar to the reference at every ${U.en1}` : `${list(same, isEN)} มีค่าใกล้เคียงกับค่าอ้างอิงทุก${U.sp}${U.th}`);
     return head + s + (isEN ? '.' : '') + tail;
   }
 

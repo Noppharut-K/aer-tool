@@ -72,6 +72,8 @@ export function fallbackGroups(id, rows) {
 const rowsOf = id => remapRows(id, projectRows(B(id)));
 const bdlOf = id => remapRows(id, projectBdl(B(id)));
 export const NOUN = { loc: 'Location', field: 'Field', proj: 'Project' };
+/* the unit one level down: a Field is compared Location by Location, a Project Field by Field */
+const SUB = { field: { k: 'loc0', name: 'Location' }, proj: { k: 'area', name: 'Field' } };
 
 /* per card id: { active: loc | null, cfg: Map(loc → { secs: [...], pdf }), hidden: Set(loc),
    list, raw, sig, banner: { n, at } | null, last (saved JSON), rerender } */
@@ -332,7 +334,8 @@ const TX = isEN => ({
   sameYr: isEN ? 'Same year (else what it has)' : 'ปีเดียวกัน (ถ้าไม่มี ใช้ปีที่มี)',
   allYr: isEN ? 'Mean of all years' : 'เฉลี่ยทุกปี',
   basis: isEN ? 'Compare by' : 'เทียบแบบ',
-  bMean: isEN ? 'Location mean' : 'ค่าเฉลี่ยของ Location',
+  bMean: (n = 'Location') => isEN ? `${n} mean` : `ค่าเฉลี่ยของ ${n}`,
+  bLoc: (u = 'Location') => isEN ? `Each ${u} (mention only those that differ)` : `ราย ${u} (กล่าวถึงเฉพาะที่ต่างมาก)`,
   bSt: isEN ? 'Each station (mention only those that differ)' : 'ราย Station (กล่าวถึงเฉพาะที่ต่างมาก)',
   scope: 'Parameter',
   sEx: isEN ? 'Only those over a standard' : 'เฉพาะที่เกินมาตรฐาน',
@@ -360,7 +363,7 @@ const TX = isEN => ({
   thLoc: (loc, y) => `${loc} ${y}`,
   thRef: isEN ? 'Reference' : 'อ้างอิง',
   thRes: isEN ? 'Result' : 'ผล',
-  thOff: p => isEN ? `Stations off by > ${p}%` : `Station ที่ต่างเกิน ${p}%`,
+  thOff: (p, u = 'Station') => isEN ? `${u}s off by > ${p}%` : `${u} ที่ต่างเกิน ${p}%`,
   thChg: isEN ? 'Change' : 'เปลี่ยนแปลง',
   thPat: isEN ? 'Pattern' : 'รูปแบบ',
   pat: { dec: isEN ? 'falls along it' : 'ลดลงตามคอลัมน์', inc: isEN ? 'rises along it' : 'เพิ่มขึ้นตามคอลัมน์', flat: isEN ? 'similar' : 'ใกล้เคียงกัน', none: isEN ? 'no clear pattern' : 'ไม่มีรูปแบบชัดเจน', spread: isEN ? 'differs by group' : 'ต่างกันตามกลุ่ม' },
@@ -368,7 +371,7 @@ const TX = isEN => ({
   none: isEN ? 'none' : 'ไม่มี',
   nHi: n => isEN ? `higher ${n}` : `สูงกว่า ${n}`,
   nLo: n => isEN ? `lower ${n}` : `ต่ำกว่า ${n}`,
-  ofN: (n, m) => isEN ? `(${n} of ${m} stations)` : `(${n} จาก ${m} Station)`,
+  ofN: (n, m, u = 'Station') => isEN ? `(${n} of ${m} ${u.toLowerCase()}s)` : `(${n} จาก ${m} ${u})`,
   more: n => isEN ? `+ ${n} more` : `+ อีก ${n} Station`,
   less: isEN ? '− Show fewer' : '− ย่อ',
   found: (n, when) => isEN ? `Saved summaries found for this file · ${n} Location${n === 1 ? '' : 's'}${when ? ' · last saved ' + when : ''}` : `พบการสรุปเดิมของไฟล์นี้ · ${n} Location${when ? ' · บันทึกล่าสุด ' + when : ''}`,
@@ -436,27 +439,37 @@ function secResult(t, L, sec, isEN, sm) {
   if (sec.kind === 'ref') {
     const { groups, refs } = refGroups(sec, sm);
     if (!refs.length) return { html: `<p class="locrep-err">${T.pickRef}</p>`, text: '' };
-    const c = { ...sec, refs, refGroups: groups, pks };
-    const res = compareRef(sm, L.loc, c);
+    /* in a Field, "per station" becomes "per Location"; in a Project, "per Field" —
+       its rows count as one unit per Location / Field */
+    const sub = SUB[LV(t)];
+    if (sub && sec.basis === 'station') sec.basis = 'loc';
+    const unitOfRow = r => blank(r[sub?.k]) ? r.loc0 : r[sub.k];
+    const smA = sub && sec.basis === 'loc' ? stationMeans(rowsOf(t).map(r => r.loc === L.loc ? { ...r, st: unitOfRow(r) } : r)) : sm;
+    const nSt = new Set(rowsOf(t).filter(r => r.loc === L.loc && r.yr === sec.yr && pks.includes(r.pk)).map(r => r.st)).size;
+    const c = { ...sec, refs, refGroups: groups, pks, unit: sub?.name, nSt };
+    const res = compareRef(smA, L.loc, c);
     const exItems = exceedItems(t, L, sec.yr, pks);
     let ex = exceedParagraph(sec.yr, exItems, sec.thr, isEN);
-    if (LV(t) === 'field') {
-      /* a Field: the standards paragraph is split by its Locations */
-      const byLoc = new Map();
+    if (sub) {
+      /* a Field: the standards paragraph is split by its Locations (named when few);
+         a Project: by its Fields, counts only */
+      const byU = new Map();
       [...rowsOf(t), ...bdlOf(t)].forEach(r => {
         if (r.loc !== L.loc || r.yr !== sec.yr || r.st == null) return;
-        if (!byLoc.has(String(r.loc0))) byLoc.set(String(r.loc0), new Set());
-        byLoc.get(String(r.loc0)).add(r.st);
+        const u = String(unitOfRow(r));
+        if (!byU.has(u)) byU.set(u, new Set());
+        byU.get(u).add(r.st);
       });
-      if (byLoc.size > 1) ex = columnExceedParagraph(sec.yr, 'Location', exceedByGroup([...byLoc].sort((a, b) => natural(a[0], b[0])).map(([label, stations]) => ({ label, stations })), exItems), sec.thr, isEN, true);
+      if (byU.size > 1) ex = columnExceedParagraph(sec.yr, sub.name, exceedByGroup([...byU].sort((a, b) => natural(a[0], b[0])).map(([label, stations]) => ({ label, stations })), exItems), sec.thr, isEN, true, LV(t) === 'proj' ? 'none' : 'group');
     }
     const text = [refParagraph(B(t), L.loc, c, res, isEN), ex].filter(Boolean).join('\n\n');
-    const table = sec.basis === 'station'
-      ? `<table class="locrep-out"><tr><th>Parameter</th><th>${T.thRef}${T.mean}</th><th>${T.thOff(sec.pct)}</th></tr>${res.rows.map(r => {
+    const unitN = sec.basis === 'loc' ? sub?.name || 'Location' : 'Station';
+    const table = sec.basis === 'station' || sec.basis === 'loc'
+      ? `<table class="locrep-out"><tr><th>Parameter</th><th>${T.thRef}${T.mean}</th><th>${T.thOff(sec.pct, unitN)}</th></tr>${res.rows.map(r => {
           const off = r.stations.filter(s => s.rel && s.rel.kind !== 'eq');
           /* long lists fold to the first few, with a +/− button (kept open per parameter across redraws) */
           const open = sec._open?.has(r.pk), FEW = 6, nHi = off.filter(s => s.rel.kind === 'hi').length, nLo = off.length - nHi;
-          const counts = `<span class="locrep-cnt">${[nHi ? `<span class="up">${T.nHi(nHi)}</span>` : '', nLo ? `<span class="dn">${T.nLo(nLo)}</span>` : ''].filter(Boolean).join(' · ')} ${T.ofN(off.length, r.stations.length)}</span>`;
+          const counts = `<span class="locrep-cnt">${[nHi ? `<span class="up">${T.nHi(nHi)}</span>` : '', nLo ? `<span class="dn">${T.nLo(nLo)}</span>` : ''].filter(Boolean).join(' · ')} ${T.ofN(off.length, r.stations.length, unitN)}</span>`;
           const more = off.length > FEW ? `<button type="button" class="locrep-more" data-pk="${esc(r.pk)}" aria-expanded="${!!open}">${open ? T.less : T.more(off.length - FEW)}</button>` : '';
           return `<tr><td>${esc(r.pk)}</td><td>${r.b == null ? '—' : fmtVal(r.b) + (r.unit ? ' ' + esc(r.unit) : '')}</td><td>${off.length
             ? `${counts}<div class="locrep-offs${open ? ' open' : ''}">${off.map((s, j) => `<span class="${relCls(s.rel)}${j >= FEW ? ' x-more' : ''}">${esc(s.st)} ${fmtVal(s.val)} · ${esc(relTxt(s.rel, isEN))}</span>`).join('')}${more}</div>`
@@ -494,7 +507,7 @@ function secResult(t, L, sec, isEN, sm) {
   const byGroup = exceedByGroup(res.groups, exceedItems(t, L, sec.yr, pks));
   const exOf = new Map(byGroup.map(it => [it.pk, new Map(it.per.map(p => [p.label, p]))]));
   const colName = sec.between ? 'Field' : sec.col;
-  const text = [columnParagraph(B(t), L.loc, { col: colName, yr: sec.yr }, res, isEN), columnExceedParagraph(sec.yr, colName, byGroup, sec.thr, isEN, !!sec.between)].filter(Boolean).join('\n\n');
+  const text = [columnParagraph(B(t), L.loc, { col: colName, yr: sec.yr }, res, isEN), columnExceedParagraph(sec.yr, colName, byGroup, sec.thr, isEN, !!sec.between, LV(t) === 'proj' ? 'none' : 'station')].filter(Boolean).join('\n\n');
   const patCls = p => p === 'dec' ? 'dn' : p === 'inc' ? 'up' : 'eq';
   const table = `<table class="locrep-out"><tr><th>Parameter</th>${res.groups.map(g => `<th>${esc(g.label)} <span class="locrep-n">(${g.stations.size})</span></th>`).join('')}<th>${T.thPat}</th></tr>${res.rows.map(r =>
     `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${r.by.map((v, gi) => { const p = exOf.get(r.pk)?.get(res.groups[gi].label);
@@ -543,7 +556,7 @@ function secHtml(t, L, sec, i, isEN, sm) {
       <div class="locrep-ctls">
         ${field(esc(T.yr(L.loc)), sel('yr', years.map(y => opt(y, y, sec.yr)).join('')))}
         ${field(T.refYr, sel('refYr', opt('same', T.sameYr, sec.refYr) + opt('all', T.allYr, sec.refYr) + allYears.map(y => opt(y, y, sec.refYr)).join('')))}
-        ${field(T.basis, sel('basis', opt('mean', T.bMean, sec.basis) + opt('station', T.bSt, sec.basis)))}
+        ${field(T.basis, sel('basis', opt('mean', T.bMean(NOUN[LV(t)]), sec.basis) + (SUB[LV(t)] ? opt('loc', T.bLoc(SUB[LV(t)].name), sec.basis) : opt('station', T.bSt, sec.basis))))}
         ${scope}
         ${pct(T.pctRef, 'pct', 500)}
         ${pct(T.thr, 'thr', 100)}
