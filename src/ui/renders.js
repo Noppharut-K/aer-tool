@@ -188,7 +188,7 @@ function rowHtml(t, g, dims, zThreshold, isEN) {
     const n = g.vals.filter(isOutlier).length;
     if (n > 0) outlierTag = `<span class="row-outlier-tag"><span class="chip chip-outlier">${n} ${isEN ? 'outlier' : 'ผิดปกติ'}${n > 1 ? 's' : ''}</span></span>`;
   }
-  const bdlTag = g.bdlCount > 0 ? `<span class="row-outlier-tag"><span class="chip chip-outlier">${g.bdlCount} BDL</span></span>` : '';
+  const bdlTag = g.bdlCount > 0 ? `<span class="row-outlier-tag"><span class="chip chip-outlier">${g.bdlCount} &lt; MRL</span></span>` : '';
 
   const dimCells = dims.map(d => `<td>${g.dims[d]}</td>`).join('');
   return `<tr class="${exceedN > 0 ? 'row-exceed' : ''}">

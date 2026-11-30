@@ -116,11 +116,12 @@ export function buildPage(t, el) {
         </div>
         <div class="toolbar-divider"></div>
         <div class="pill-field"><label>${isEN ? 'Outlier σ×' : 'Outlier σ×'}</label><input type="number" id="${t}-outlier" min="0" step="0.5" value="3"></div>
-        <div class="pill-field"><label>${isEN ? 'BDL:' : 'BDL:'}</label>
+        <div class="pill-field" title="${isEN ? 'How readings below the MRL (e.g. <0.01, ND) enter the calculations' : 'วิธีนำค่าที่ต่ำกว่า MRL (เช่น <0.01, ND) มาคำนวณ'}"><label>${isEN ? '< MRL:' : 'ค่า < MRL:'}</label>
           <select id="${t}-bdl-method">
-            <option value="exclude" selected>${isEN ? 'Exclude' : 'ไม่รวมคำนวณ'}</option>
-            <option value="zero">${isEN ? 'Zero' : 'แทนด้วย 0'}</option>
-            <option value="half">${isEN ? 'Half limit' : 'ครึ่งหนึ่งของ limit'}</option>
+            <option value="exclude" selected>${isEN ? 'Leave out' : 'ไม่นำมาคำนวณ'}</option>
+            <option value="zero">${isEN ? 'Use 0' : 'ใช้ค่า 0'}</option>
+            <option value="half">${isEN ? 'Use ½ MRL' : 'ใช้ครึ่งหนึ่งของ MRL'}</option>
+            <option value="full">${isEN ? 'Use the MRL' : 'ใช้ค่า MRL'}</option>
           </select>
         </div>
         <div class="pill-field"><label>${isEN ? 'Expected replicates:' : 'จำนวนตัวอย่างซ้ำที่คาดไว้:'}</label><input type="number" id="${t}-expected-reps" min="1" step="1" value="1"></div>

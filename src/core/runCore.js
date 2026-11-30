@@ -49,6 +49,7 @@ export function runCore(t) {
         yr: colYr && raw[colYr] != null ? parseFloat(raw[colYr]) : null,
         wl: colWl && raw[colWl] != null ? String(raw[colWl]).trim() : null,
         raw: String(cell).trim(),
+        src: raw, // the source row, for summaries by any other column (Distance …)
       });
       return;
     }
@@ -58,9 +59,9 @@ export function runCore(t) {
     let val;
     if (!bdl) {
       val = parseFloat(cell);
-    } else if (bdlMethod === 'half') {
+    } else if (bdlMethod === 'half' || bdlMethod === 'full') {
       const limit = mrlOverride != null ? mrlOverride : (bdl.limit != null ? bdl.limit : std?.bdlFallbackLimit);
-      val = limit != null ? limit / 2 : 0;
+      val = limit != null ? (bdlMethod === 'half' ? limit / 2 : limit) : 0;
     } else {
       val = 0; // 'zero' method
     }
@@ -83,6 +84,7 @@ export function runCore(t) {
       is_bdl: !!bdl,
       bdl_limit: bdl?.limit ?? null,
       bdl_raw: bdl ? String(cell).trim() : null,
+      src: raw, // the source row, for summaries by any other column (Distance …)
     });
   };
 

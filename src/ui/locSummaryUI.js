@@ -11,6 +11,7 @@ import { getLocationOverview } from '../core/report.js';
 import { fmtVal } from '../core/analysis.js';
 import { TYPE_CFG } from '../core/standards.js';
 import { filterText, filteredBdl } from './overviewFilter.js';
+import { repButtonHtml, repPrintHtml, workspaceHtml, activeLoc, wireRep } from './locReportUI.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FOLD_KEY = t => 'aer-locsum-fold-' + t;
@@ -43,7 +44,7 @@ function suspText(s, pk, isEN) {
     ? (isEN ? `${times(q.x)} ${shortStd(q.std, isEN)}` : `สูงกว่า ${shortStd(q.std, isEN)} ${times(q.x)}`)
     : q.kind === 'median'
       ? (isEN ? `${times(q.x)} the ${pk} median (${fmtVal(q.med)})` : `สูงกว่าค่ากลาง ${pk} ทั้งชุด (${fmtVal(q.med)}) ${times(q.x)}`)
-      : (isEN ? `same value at ${q.n} stations${q.yr != null ? ' in ' + q.yr : ''} — a detection limit?` : `ค่าเท่ากัน ${q.n} Station${q.yr != null ? ' ปี ' + q.yr : ''} อาจเป็นขีดจำกัดการตรวจวัด`)).join(' · ');
+      : (isEN ? `same value at ${q.n} stations${q.yr != null ? ' in ' + q.yr : ''} — an MRL?` : `ค่าเท่ากัน ${q.n} Station${q.yr != null ? ' ปี ' + q.yr : ''} อาจเป็นค่า MRL`)).join(' · ');
 }
 /** "⚠ suspicious at 2 stations — check units / lab sheet: ST-1 68.4 (96× ERM), …" */
 function suspLine(e, isEN, cut) {
@@ -61,7 +62,7 @@ function suspLine(e, isEN, cut) {
 function gapTexts(e, isEN, cut) {
   const list = (items, max) => !max || items.length <= max ? items.join(', ') : items.slice(0, max).join(', ') + ` … (+${items.length - max})`;
   const out = [];
-  if (e.bdl.length) out.push((isEN ? `below detection (not over) at ${e.bdl.length} station${e.bdl.length > 1 ? 's' : ''}: ` : `ต่ำกว่าขีดจำกัดการตรวจวัด (ไม่เกิน) ${e.bdl.length} Station: `) + list(e.bdl.map(bdlItem), cut));
+  if (e.bdl.length) out.push((isEN ? `below the MRL (not over) at ${e.bdl.length} station${e.bdl.length > 1 ? 's' : ''}: ` : `ต่ำกว่า MRL (ไม่เกิน) ${e.bdl.length} Station: `) + list(e.bdl.map(bdlItem), cut));
   if (e.missing.length) out.push((isEN ? `no ${e.pk} reading at ${e.missing.length} station${e.missing.length > 1 ? 's' : ''}: ` : `ไม่มีข้อมูล ${e.pk} ${e.missing.length} Station: `) + list(e.missing, cut));
   return out;
 }
@@ -106,12 +107,12 @@ const TX = isEN => ({
   title: isEN ? 'Summary by Location' : 'สรุปราย Location',
   empty: isEN ? 'Nothing matches the filter — pick at least one year and one location.' : 'ไม่มีข้อมูลตามตัวกรอง — เลือกอย่างน้อย 1 ปี และ 1 Location',
   noStd: isEN ? 'No standards set yet — add them in the Standards tab to see which parameters exceed.' : 'ยังไม่ได้ตั้งมาตรฐาน — เพิ่มได้ที่แท็บ "มาตรฐานอ้างอิง" แล้วตารางนี้จะบอกว่า parameter ไหนเกินที่ Station ใด',
-  legend: isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled · "of m stations" counts stations with a result for that parameter, including below-detection results (shown as the lab reported them) · ⚠ = suspicious: 10× or more over the strictest limit or the parameter’s median, or the same round number at several stations in one year — not changed, just worth checking units and the lab sheet.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น · "เกิน n จาก m Station" m นับ Station ที่มีผลวัด parameter นั้น รวมผลที่ต่ำกว่าขีดจำกัดการตรวจวัด (แสดงค่าตามที่แล็บรายงาน) · ⚠ = ค่าน่าสงสัย: สูงกว่ามาตรฐานระดับสูงสุด หรือค่ากลางของ parameter นั้นทั้งชุดตั้งแต่ 10 เท่า หรือหลาย Station มีค่าเลขกลมเท่ากันในปีเดียวกัน — โปรแกรมไม่ได้แก้ค่า แค่เตือนให้เช็กหน่วยและต้นฉบับ',
+  legend: isEN ? 'Each station shows its worst reading and the highest standard it went over (counted once, under that standard only) · red = over the strictest tier (e.g. Critical), amber = over a lower tier (e.g. Watch) · (years) = only those years exceeded; no years means every year the Location was sampled · "of m stations" counts stations with a result for that parameter, including results below the MRL (shown as the lab reported them) · ⚠ = suspicious: 10× or more over the strictest limit or the parameter’s median, or the same round number at several stations in one year — not changed, just worth checking units and the lab sheet.' : 'แต่ละ Station แสดงค่าที่เกินมากที่สุด และมาตรฐานระดับสูงสุดที่เกิน (นับครั้งเดียว ไม่นับซ้ำในมาตรฐานระดับรอง) · สีแดง = เกินระดับสูงสุด (เช่น Critical) สีส้ม = เกินระดับรอง (เช่น Watch) · (ปี) = เกินเฉพาะปีนั้น ถ้าไม่มีวงเล็บ แปลว่าเกินทุกปีที่มีการเก็บตัวอย่างของ Location นั้น · "เกิน n จาก m Station" m นับ Station ที่มีผลวัด parameter นั้น รวมผลที่ต่ำกว่า MRL (แสดงค่าตามที่แล็บรายงาน) · ⚠ = ค่าน่าสงสัย: สูงกว่ามาตรฐานระดับสูงสุด หรือค่ากลางของ parameter นั้นทั้งชุดตั้งแต่ 10 เท่า หรือหลาย Station มีค่าเลขกลมเท่ากันในปีเดียวกัน — โปรแกรมไม่ได้แก้ค่า แค่เตือนให้เช็กหน่วยและต้นฉบับ',
 });
 
 /** The summary table, shared by the card and the PDF. `full` lists every
     station name instead of cutting the list at 8. */
-function tableHtml(list, isEN, full) {
+function tableHtml(list, isEN, full, t) {
   const rowsHtml = list.map(L => {
     const stList = !full && L.stations.length > 8 ? L.stations.slice(0, 8).join(', ') + ' …' : L.stations.join(', ');
     const stds = L.standards.length
@@ -128,17 +129,19 @@ function tableHtml(list, isEN, full) {
         `<div class="locsum-sts">${e.stations.map(s => { const ov = s.over.map(x => shortStd(x, isEN)).join(', ');
           const sq = s.susp.length ? suspText(s, e.pk, isEN) : '';
           return `<span class="locsum-st${s.severe ? '' : ' mild'}${sq ? ' susp' : ''}" title="${esc(s.st)} · ${fmtVal(s.val)}${e.unit ? ' ' + esc(e.unit) : ''}${ov ? ' · ' + (isEN ? 'over ' : 'เกิน ') + esc(ov) : ''}${s.years.length ? ' · ' + s.years.join(', ') : ''}${sq ? ' · ⚠ ' + esc(sq) : ''}">${sq ? '<b class="locsum-warn">⚠</b>' : ''}${esc(s.st)} <i>${fmtVal(s.val)}</i>${ov ? ` <span class="locsum-ov">${esc(ov)}</span>` : ''}${s.years.length && s.years.length < L.years.length ? ` <em>(${s.years.join(', ')})</em>` : ''}</span>`; }).join('')}</div></div>`).join('');
-    return `<tr${L.exceeding.length ? ' class="row-exceed"' : ''}>
+    const cls = [L.exceeding.length ? 'row-exceed' : '', !full && activeLoc(t) === L.loc ? 'locrep-cur' : ''].filter(Boolean).join(' ');
+    return `<tr${cls ? ` class="${cls}"` : ''}>
       <td class="locsum-loc">${esc(L.loc)}</td>
       <td class="locsum-yr">${esc(yearsText(L.years))}</td>
       <td class="locsum-n">${L.stations.length}<div class="locsum-sub" title="${esc(L.stations.join(', '))}">${esc(stList)}</div></td>
       <td class="locsum-n">${L.params.length}<div class="locsum-sub">${isEN ? `${L.withStd} with a standard` : `มีมาตรฐาน ${L.withStd}`}</div></td>
       <td class="locsum-stdc">${stds}</td>
       <td class="locsum-exc-col">${ex}</td>
-    </tr>`;
+      ${full ? '' : `<td class="locrep-cell">${repButtonHtml(t, L, isEN)}</td>`}
+    </tr>${full ? repPrintHtml(t, L, isEN, 6) : ''}`;
   }).join('');
   return `<table class="report-table locsum-table">
-    <thead><tr><th>Location</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th></tr></thead>
+    <thead><tr><th>Location</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th>${full ? '' : `<th>${isEN ? 'Report' : 'รายงาน'}</th>`}</tr></thead>
     <tbody>${rowsHtml}</tbody>
   </table>`;
 }
@@ -172,7 +175,8 @@ export function renderLocSummary(t, rows) {
 
   el.innerHTML = `<div class="locsum${isFolded ? ' folded' : ''}">${head}
     <div class="locsum-body">${anyStd ? '' : `<p class="locsum-note">${T.noStd}</p>`}
-      <div class="table-scroll">${tableHtml(list, isEN, false)}</div>
+      <div class="table-scroll">${tableHtml(list, isEN, false, t)}</div>
+      ${workspaceHtml(t, list, isEN)}
       ${anyStd ? `<p class="locsum-legend">${T.legend}</p>` : ''}
     </div></div>`;
 
@@ -183,6 +187,7 @@ export function renderLocSummary(t, rows) {
     el.querySelector('.locsum-toggle').setAttribute('aria-expanded', String(!nowFolded));
   });
   el.querySelector('.locsum-pdf').addEventListener('click', () => printLocSummary(t, rows));
+  wireRep(t, el, list, () => renderLocSummary(t, rows));
 }
 
 /* ── PDF: a standalone A4-landscape page printed from a hidden iframe, so the
@@ -225,6 +230,20 @@ tr.row-exceed td:first-child{box-shadow:inset 3px 0 0 #c41a1a;}
 .locsum-susp{color:#8a5a00;font-weight:600;}
 .locsum-st.susp{box-shadow:inset 0 0 0 1.2px currentColor;}
 .locsum-warn{margin-right:3px;font-weight:700;}
+tr.locrep-row td{background:#f7f8fa;}
+.locrep-print{padding:2px 0 4px;}
+.locrep-print>b{display:block;font-size:12px;margin-bottom:4px;color:#1a1d27;}
+.locrep-psec{margin:4px 0 8px;}
+.locrep-psec>i{display:block;font-style:normal;font-weight:600;font-size:11px;color:#3a3d4d;margin-bottom:2px;}
+.locrep-n{font-weight:400;color:#6b7080;}
+.locrep-out{border-collapse:collapse;font-size:11px;margin:0 0 6px;width:auto;}
+.locrep-out th{font-size:10.5px;font-weight:700;color:#6b7080;background:none;padding:2px 10px 2px 0;border-bottom:1px solid #e2e4ea;}
+.locrep-out td{padding:2px 10px 2px 0;border-bottom:1px solid #eceef2;}
+.locrep-out .up{color:#c41a1a;} .locrep-out .dn{color:#0d7a52;} .locrep-out .eq{color:#6b7080;}
+.locrep-para{font-size:12px;line-height:1.7;color:#1a1d27;}
+.locrep-para+.locrep-para{margin-top:4px;}
+.locrep-offs{display:flex;flex-wrap:wrap;gap:1px 12px;}
+
 .locsum-sts{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;}
 .locsum-st{font-size:10.5px;background:#fdeaea;color:#c41a1a;border-radius:5px;padding:0 6px;white-space:nowrap;}
 .locsum-st i{font-style:normal;font-weight:700;}
@@ -255,7 +274,7 @@ export function printLocSummary(t, rows) {
     </div>
     <p class="pd-kpi">${list.length} Location${anyStd ? ' · ' + (isEN ? `${nEx} with exceedances` : `เกินมาตรฐาน ${nEx} Location`) : ''}</p>
     ${anyStd ? '' : `<p class="pd-note">${T.noStd}</p>`}
-    ${tableHtml(list, isEN, true)}
+    ${tableHtml(list, isEN, true, t)}
     ${anyStd ? `<p class="pd-legend">${T.legend}</p>` : ''}
   </body></html>`;
 

@@ -71,19 +71,19 @@ export function renderStandardsUI(t) {
         </div>
         <div class="field-g field-g-sm">
           <div class="dl-info-wrap">
-            <label title="${isEN ? 'Used for BDL readings reported with no limit (e.g. bare \'ND\'), when the BDL method is \'Half detection limit\'' : 'ใช้ในกรณีที่ค่าต่ำกว่าขีดจำกัดการตรวจวัด (BDL) ในไฟล์ไม่ได้ระบุตัวเลขขีดจำกัดมาด้วย (เช่น ปรากฏเป็น "ND" เพียงอย่างเดียว) และเลือกวิธีจัดการ BDL เป็น "ครึ่งหนึ่งของขีดจำกัดการตรวจวัด"'}">${isEN ? 'Fallback DL' : 'DL สำรอง'}</label>
-            <button type="button" class="dl-info-btn" id="${t}-std-dlinfo-toggle" aria-label="${isEN ? 'What is Fallback DL?' : 'DL สำรองคืออะไร'}">ⓘ</button>
+            <label title="${isEN ? 'Used for readings below the MRL reported with no number (e.g. bare \'ND\'), when they are set to use ½ MRL or the MRL' : 'ใช้ในกรณีที่ค่าต่ำกว่า MRL ในไฟล์ไม่ได้ระบุตัวเลขมาด้วย (เช่น ปรากฏเป็น "ND" เพียงอย่างเดียว) และเลือกให้ใช้ครึ่งหนึ่งของ MRL หรือค่า MRL'}">${isEN ? 'Fallback MRL' : 'MRL สำรอง'}</label>
+            <button type="button" class="dl-info-btn" id="${t}-std-dlinfo-toggle" aria-label="${isEN ? 'What is Fallback MRL?' : 'MRL สำรองคืออะไร'}">ⓘ</button>
             <div class="dl-info-popover" id="${t}-std-dlinfo-popover">
-              <h4>${isEN ? 'Fallback DL (Fallback Detection Limit)' : 'DL สำรอง (Fallback Detection Limit)'}</h4>
+              <h4>${isEN ? 'Fallback MRL' : 'MRL สำรอง'}</h4>
               <p><b>${isEN ? 'Definition: ' : 'คำจำกัดความ: '}</b>${isEN
-                ? 'A pre-set detection limit used in place of the file’s own value when a BDL reading has no numeric limit attached.'
-                : 'ค่าขีดจำกัดการตรวจวัดที่กำหนดไว้ล่วงหน้า สำหรับใช้แทนในกรณีที่ค่า BDL ในไฟล์ข้อมูลไม่มีตัวเลขขีดจำกัดกำกับมาด้วย'}</p>
+                ? 'A pre-set MRL used when a reading below the MRL has no number attached.'
+                : 'ค่า MRL ที่กำหนดไว้ล่วงหน้า สำหรับใช้แทนในกรณีที่ค่าต่ำกว่า MRL ในไฟล์ไม่มีตัวเลขกำกับมาด้วย'}</p>
               <p><b>${isEN ? 'Explanation: ' : 'คำอธิบาย: '}</b>${isEN
-                ? 'When the BDL method is set to “Half detection limit” on Data Overview, the app needs a limit number to halve. If your file states one (e.g. "<0.005") the app uses it directly — if it’s just a bare marker (e.g. "ND") with no number, the app falls back to this value instead.'
-                : 'เมื่อเลือกวิธีจัดการค่า BDL เป็น "ครึ่งหนึ่งของ limit" ในหน้าข้อมูลพื้นฐาน โปรแกรมต้องใช้ตัวเลขขีดจำกัดมาคำนวณค่าแทนที่ หากไฟล์ระบุขีดจำกัดมาด้วย (เช่น "<0.005") โปรแกรมจะใช้ค่านั้นโดยตรง แต่หากไฟล์ระบุเพียงสัญลักษณ์ (เช่น "ND") โปรแกรมจะใช้ค่า DL สำรองนี้แทน'}</p>
+                ? 'When readings below the MRL are set to use ½ MRL or the MRL on Data Overview, the app needs a number. If your file states one (e.g. "<0.005") the app uses it directly — if it’s just a bare marker (e.g. "ND") with no number, the app falls back to this value instead.'
+                : 'เมื่อเลือกให้ค่าต่ำกว่า MRL ใช้ครึ่งหนึ่งของ MRL หรือค่า MRL ในหน้าข้อมูลพื้นฐาน โปรแกรมต้องใช้ตัวเลข MRL มาคำนวณ หากไฟล์ระบุมาด้วย (เช่น "<0.005") โปรแกรมจะใช้ค่านั้นโดยตรง แต่หากไฟล์ระบุเพียงสัญลักษณ์ (เช่น "ND") โปรแกรมจะใช้ค่า MRL สำรองนี้แทน'}</p>
               <p><b>${isEN ? 'Example: ' : 'ตัวอย่าง: '}</b>${isEN
-                ? 'Set Arsenic’s Fallback DL to 0.01 mg/L. A row reading "ND" with the BDL method set to "Half detection limit" is substituted with 0.005 mg/L (0.01 ÷ 2).'
-                : 'กำหนด DL สำรองของ Arsenic ไว้ที่ 0.01 mg/L หากมีแถวข้อมูลที่ระบุค่าเป็น "ND" เมื่อเลือกวิธี BDL เป็น "ครึ่งหนึ่งของ limit" โปรแกรมจะแทนค่าแถวนั้นด้วย 0.005 mg/L (คือ 0.01 ÷ 2)'}</p>
+                ? 'Set Arsenic’s Fallback MRL to 0.01 mg/L. A row reading "ND" set to use ½ MRL becomes 0.005 mg/L (0.01 ÷ 2).'
+                : 'กำหนด MRL สำรองของ Arsenic ไว้ที่ 0.01 mg/L หากมีแถวข้อมูลที่ระบุค่าเป็น "ND" เมื่อเลือกให้ใช้ครึ่งหนึ่งของ MRL โปรแกรมจะแทนค่าแถวนั้นด้วย 0.005 mg/L (คือ 0.01 ÷ 2)'}</p>
               <p>${isEN
                 ? 'Note: for a long-format file with a mapped MRL column, the row’s own MRL is used first — this field is only a fallback.'
                 : 'หมายเหตุ: ถ้าไฟล์เป็นแบบ long format ที่มีคอลัมน์ MRL ต่อแถวอยู่แล้ว โปรแกรมจะใช้ค่า MRL ของแถวนั้นก่อนเสมอ เพราะแม่นยำกว่า — DL สำรองนี้เป็นแค่ทางเลือกสำรอง'}</p>
@@ -122,7 +122,7 @@ export function renderStandardsUI(t) {
             <th>${isEN ? 'Direction' : 'ทิศทาง'}</th>
             <th class="num">${isEN ? 'Value' : 'ค่า'}</th><th>${isEN ? 'Unit' : 'หน่วย'}</th>
             <th>${isEN ? 'Source' : 'แหล่งที่มา'}</th><th class="num">${isEN ? 'Decimals' : 'ทศนิยม'}</th>
-            <th class="num">${isEN ? 'Fallback DL' : 'DL สำรอง'}</th>
+            <th class="num">${isEN ? 'Fallback MRL' : 'MRL สำรอง'}</th>
             <th></th>
           </tr></thead>
           <tbody id="${t}-std-tbody"></tbody>

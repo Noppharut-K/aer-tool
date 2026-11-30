@@ -76,18 +76,29 @@ export function loadDemoInto(t, data, meta) {
 // ── Data Quality check ───────────────────────────────────────────────────
 
 const BDL_METHOD_LABEL = {
-  exclude: { th: 'ไม่นำเข้าคำนวณ', en: 'Exclude' },
-  zero: { th: 'แทนที่ด้วยค่า 0', en: 'Zero' },
-  half: { th: 'ครึ่งหนึ่งของขีดจำกัดการตรวจวัด (Detection Limit)', en: 'Half detection limit' },
+  exclude: { th: 'ไม่นำมาคำนวณ', en: 'Leave them out' },
+  zero: { th: 'ใช้ค่า 0', en: 'Use 0' },
+  half: { th: 'ใช้ครึ่งหนึ่งของ MRL', en: 'Use ½ MRL' },
+  full: { th: 'ใช้ค่า MRL', en: 'Use the MRL' },
 };
 
-function bdlNoteHtml(count, method, isEN) {
-  if (!count || method !== 'exclude') return '';
-  const methodLabel = isEN ? BDL_METHOD_LABEL.exclude.en : BDL_METHOD_LABEL.exclude.th;
-  return `<div class="dq-item">${isEN
-    ? `${count} BDL reading(s) excluded from calculations (method: ${methodLabel}).`
-    : `ตรวจพบค่าต่ำกว่าขีดจำกัดการตรวจวัด (BDL) จำนวน ${count} รายการ ซึ่งไม่ถูกนำเข้าสู่การคำนวณ (วิธีที่ใช้: ${methodLabel})`}</div>`;
+/* readings below the MRL ("<0.01", "ND" …): say how many, and let the user
+   choose right here how they enter the calculations (same setting as the
+   "ค่า < MRL" picker in the table toolbar) */
+function bdlNoteHtml(t, count, method, isEN) {
+  if (!count) return '';
+  const opts = Object.entries(BDL_METHOD_LABEL).map(([v, l]) => `<option value="${v}"${v === method ? ' selected' : ''}>${isEN ? l.en : l.th}</option>`).join('');
+  return `<div class="dq-item dq-mrl">${isEN
+    ? `${count} reading(s) below the MRL (e.g. "<0.01", "ND") · in calculations:`
+    : `พบค่าต่ำกว่า MRL (เช่น "<0.01", "ND") จำนวน ${count} รายการ · การคำนวณ:`}
+    <select class="dq-mrl-pick" data-t="${t}" aria-label="${isEN ? 'Readings below the MRL' : 'ค่าต่ำกว่า MRL'}">${opts}</select></div>`;
 }
+document.addEventListener('change', e => {
+  const pick = e.target.closest('.dq-mrl-pick');
+  if (!pick) return;
+  const sel = document.getElementById(`${pick.dataset.t}-bdl-method`);
+  if (sel) { sel.value = pick.value; sel.dispatchEvent(new Event('change')); }
+});
 
 export function runDQ(t) {
   const state = getState(t);
@@ -127,7 +138,7 @@ export function runDQ(t) {
     });
   }
 
-  const bdlNote = bdlNoteHtml(bdlCount, bdlMethod, isEN);
+  const bdlNote = bdlNoteHtml(t, bdlCount, bdlMethod, isEN);
 
   // Replicate-count check — needs the fully unpivoted rows (pk/st/yr/wl
   // already resolved for both layouts), so it only has data once runCore()

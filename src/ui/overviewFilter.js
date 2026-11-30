@@ -38,10 +38,21 @@ export function filteredBdl(t) {
   return applyPicks(t, getState(t).bdlSkipped || []);
 }
 
-function applyPicks(t, rows) {
+/** Rows under the Project pick only — for comparisons that need every year and location */
+export function projectRows(t) {
+  return applyPicks(t, getState(t).rows, ['proj']);
+}
+
+/** Below-detection readings under the Project pick only */
+export function projectBdl(t) {
+  return applyPicks(t, getState(t).bdlSkipped || [], ['proj']);
+}
+
+function applyPicks(t, rows, keys = null) {
   const f = FLT[t];
   if (!OVF_TYPES.includes(t) || !f || !isFiltered(t)) return rows;
-  const on = FIELDS.filter(F => f.pick[F.k]);
+  const on = FIELDS.filter(F => f.pick[F.k] && (!keys || keys.includes(F.k)));
+  if (!on.length) return rows;
   return rows.filter(r => on.every(F => f.pick[F.k].has(String(r[F.k]))));
 }
 
