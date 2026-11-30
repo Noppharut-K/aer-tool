@@ -121,11 +121,15 @@ const SED_STS_B  = ['ST-B01','ST-B02','ST-B03','ST-B04','ST-B05','ST-B06','ST-B0
 const SED_DIST_A = [150,250,400,600,800,1000,1300,1600,2000,2500];
 const SED_DIST_B = [200,350,550,750,950,1200,1500,1900,2400,3000];
 const SED_YRS    = [2020,2021,2022,2023];
+// Loc-C sits in Field-North next to Loc-A (Project A has two Fields); the reference
+// stations (Baseline, Offshore) carry no Project / Area, so they stay references.
+const SED_STS_C  = ['ST-C01','ST-C02','ST-C03','ST-C04','ST-C05','ST-C06','ST-C07','ST-C08'];
+const SED_DIST_C = [300,500,700,900,1100,1400,1800,2200];
 
 function buildSed() {
   const rows = [];
   SED_YRS.forEach(yr => rows.push({
-    Area:'Gulf',Location:'Offshore',Station:'REF-01',Distance:0,Year:yr,Date:_demoDate('Offshore',yr,0),Report_Type:'EIA',
+    Location:'Offshore',Station:'REF-01',Distance:0,Year:yr,Date:_demoDate('Offshore',yr,0),Report_Type:'EIA',
     Mercury:parseFloat((_dr(0.04,0.07)).toFixed(4)),Lead:parseFloat((_dr(7,10)).toFixed(2)),
     Cadmium:parseFloat((_dr(0.18,0.26)).toFixed(3)),Copper:parseFloat((_dr(5.5,8.0)).toFixed(2)),
     Zinc:parseFloat((_dr(40,52)).toFixed(1)),Arsenic:parseFloat((_dr(4.2,6.1)).toFixed(2)),
@@ -134,13 +138,13 @@ function buildSed() {
     Sand:parseFloat((_dr(58,66)).toFixed(1)),Silt:parseFloat((_dr(24,32)).toFixed(1)),Clay:parseFloat((_dr(8,13)).toFixed(1)),
     Manganese:parseFloat((_dr(80,120)).toFixed(1)),Iron:parseFloat((_dr(8000,12000)).toFixed(0)),Barium:parseFloat((_dr(80,130)).toFixed(1)),
   }));
-  rows.push({Area:'Gulf',Location:'Baseline',Station:'BL-01',Distance:0,Year:2019,Date:_demoDate('Baseline',2019,0),Report_Type:'EIA',
+  rows.push({Location:'Baseline',Station:'BL-01',Distance:0,Year:2019,Date:_demoDate('Baseline',2019,0),Report_Type:'EIA',
     Mercury:0.068,Lead:11.2,Cadmium:0.22,Copper:8.5,Zinc:52,Arsenic:5.8,Nickel:18.5,Chromium:42,
     TPH:18,TOC:1.1,Sand:54,Silt:33,Clay:13,Manganese:105,Iron:10200,Barium:118});
   SED_STS_A.forEach((st,i) => {
     const dist = SED_DIST_A[i];
     SED_YRS.forEach(yr => rows.push({
-      Area:'Gulf',Location:'Loc-A',Station:st,Distance:dist,Year:yr,Date:_demoDate('Loc-A',yr,i),Report_Type:'EIA',
+      Project:'Project A',Area:'Field-North',Location:'Loc-A',Station:st,Distance:dist,Year:yr,Date:_demoDate('Loc-A',yr,i),Report_Type:'EIA',
       Mercury: i<3 ? parseFloat((_dr(0.15,0.55)).toFixed(4)) : parseFloat((_dr(0.04,0.12)).toFixed(4)),
       Lead:    parseFloat((13+dist/600+_dr(-1,1)).toFixed(2)),
       Cadmium: parseFloat((0.22+dist/80000+_dr(-0.02,0.02)).toFixed(3)),
@@ -162,7 +166,7 @@ function buildSed() {
   SED_STS_B.forEach((st,i) => {
     const dist = SED_DIST_B[i];
     SED_YRS.forEach(yr => rows.push({
-      Area:'Gulf',Location:'Loc-B',Station:st,Distance:dist,Year:yr,Date:_demoDate('Loc-B',yr,i),Report_Type:'EIA',
+      Project:'Project A',Area:'Field-South',Location:'Loc-B',Station:st,Distance:dist,Year:yr,Date:_demoDate('Loc-B',yr,i),Report_Type:'EIA',
       Mercury: parseFloat((0.10+dist/22000+_dr(-0.01,0.01)).toFixed(4)),
       Lead:    parseFloat((15+dist/550+_dr(-1,1)).toFixed(2)),
       Cadmium: parseFloat((0.25+dist/75000+_dr(-0.02,0.02)).toFixed(3)),
@@ -179,6 +183,29 @@ function buildSed() {
       Manganese:parseFloat((125+i*9+_dr(-5,5)).toFixed(1)),
       Iron:    parseFloat((12500+i*450+_dr(-300,300)).toFixed(0)),
       Barium:  parseFloat((135+i*18+_dr(-8,8)).toFixed(1)),
+    }));
+  });
+
+  SED_STS_C.forEach((st,i) => {
+    const dist = SED_DIST_C[i];
+    SED_YRS.forEach(yr => rows.push({
+      Project:'Project A',Area:'Field-North',Location:'Loc-C',Station:st,Distance:dist,Year:yr,Date:_demoDate('Loc-C',yr,i),Report_Type:'EIA',
+      Mercury: parseFloat((0.07+dist/30000+_dr(-0.01,0.01)).toFixed(4)),
+      Lead:    parseFloat((12+dist/700+_dr(-1,1)).toFixed(2)),
+      Cadmium: parseFloat((0.21+dist/90000+_dr(-0.02,0.02)).toFixed(3)),
+      Copper:  parseFloat((9+dist/1300+_dr(-0.5,0.5)).toFixed(2)),
+      Zinc:    parseFloat((58+dist/260+_dr(-3,3)).toFixed(1)),
+      Arsenic: parseFloat((6.0+dist/1600+_dr(-0.3,0.3)).toFixed(2)),
+      Nickel:  parseFloat((17+i*0.4+_dr(-1,1)).toFixed(2)),
+      Chromium:parseFloat((33+i*1.5+_dr(-2,2)).toFixed(1)),
+      TPH:     parseFloat((22+dist/650+_dr(-2,2)).toFixed(1)),
+      TOC:     parseFloat((1.2+dist/6500+_dr(-0.05,0.05)).toFixed(2)),
+      Sand:    parseFloat(Math.max(22,57-dist/380+_dr(-2,2)).toFixed(1)),
+      Silt:    parseFloat((29+dist/520+_dr(-1.5,1.5)).toFixed(1)),
+      Clay:    parseFloat((11+dist/720+_dr(-1,1)).toFixed(1)),
+      Manganese:parseFloat((105+i*7+_dr(-5,5)).toFixed(1)),
+      Iron:    parseFloat((10500+i*380+_dr(-300,300)).toFixed(0)),
+      Barium:  parseFloat((115+i*14+_dr(-8,8)).toFixed(1)),
     }));
   });
 

@@ -90,6 +90,8 @@ export function buildPage(t, el) {
       <div id="${t}-dash-body">
       <div id="${t}-ovf"></div>
       <div id="${t}-kpi-strip" class="kpi-strip"></div>
+      <div id="${t}-projsum"></div>
+      <div id="${t}-fieldsum"></div>
       <div id="${t}-locsum"></div>
 
       <div class="toolbar" id="${t}-toolbar">

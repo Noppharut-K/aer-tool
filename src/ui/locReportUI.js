@@ -25,7 +25,7 @@ import {
 } from '../core/locReport.js';
 import { getLocationOverview } from '../core/report.js';
 import { projectRows, projectBdl } from './overviewFilter.js';
-import { getState, getStandardsFor, getColMap, getParamCols } from '../core/state.js';
+import { getState, getStandardsFor, getColMap, getParamCols, getColVal } from '../core/state.js';
 import { TYPE_CFG } from '../core/standards.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,17 +33,57 @@ const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeri
 const REF_NAME = /base|ref|control|อ้างอิง|ควบคุม/i;
 const NOT_A_GROUP = /date|วันที่|time|เวลา|remark|หมายเหตุ|note|sample.?id|lab/i;
 
-/* per tab: { active: loc | null, cfg: Map(loc → { secs: [...], pdf }), hidden: Set(loc),
+/* ── levels ──────────────────────────────────────────────
+   Every function here takes an id: 'sed' for the Location card, 'sed@field'
+   (Field = the Area column) or 'sed@proj' for the cards above it. Those read
+   the same rows with Location swapped for the Field / Project name (the real
+   Location stays in loc0), so the whole workspace works on any level. Rows
+   with no Field / Project keep their Location name: they are not listed in the
+   card but stay pickable as references (e.g. Baseline). */
+export const B = id => String(id).split('@')[0];
+export const LV = id => String(id).split('@')[1] || 'loc';
+const GKEY = { field: 'area', proj: 'proj' };
+const blank = v => v == null || v === '—' || String(v).trim() === '';
+const REMAP = new Map(); // id → WeakMap(source rows → mapped rows)
+/** rows of a level: loc = Field / Project (fallback: the Location), loc0 = the Location;
+    a station name used in two Locations of one group gets "Location · " in front */
+export function remapRows(id, rows) {
+  const k = GKEY[LV(id)];
+  if (!k || !rows) return rows;
+  let wm = REMAP.get(id);
+  if (!wm) REMAP.set(id, wm = new WeakMap());
+  if (wm.has(rows)) return wm.get(rows);
+  const key = r => blank(r[k]) ? String(r.loc) : String(r[k]);
+  const seen = new Map(); // group|st → Set(loc)
+  rows.forEach(r => { const g = key(r) + '|' + r.st; if (!seen.has(g)) seen.set(g, new Set()); seen.get(g).add(String(r.loc)); });
+  const out = rows.map(r => {
+    const g = key(r), dup = seen.get(g + '|' + r.st).size > 1;
+    return { ...r, loc: g, loc0: r.loc, fb: blank(r[k]), st: dup ? `${r.loc} · ${r.st}` : r.st };
+  });
+  wm.set(rows, out);
+  return out;
+}
+/** groups that exist only as a fallback (no Field / Project value) — kept out of the card's list */
+export function fallbackGroups(id, rows) {
+  const real = new Set(), fb = new Set();
+  remapRows(id, rows).forEach(r => (r.fb ? fb : real).add(String(r.loc)));
+  return new Set([...fb].filter(g => !real.has(g)));
+}
+const rowsOf = id => remapRows(id, projectRows(B(id)));
+const bdlOf = id => remapRows(id, projectBdl(B(id)));
+export const NOUN = { loc: 'Location', field: 'Field', proj: 'Project' };
+
+/* per card id: { active: loc | null, cfg: Map(loc → { secs: [...], pdf }), hidden: Set(loc),
    list, raw, sig, banner: { n, at } | null, last (saved JSON), rerender } */
 const REP = {};
 const rep = t => {
   const R = (REP[t] ??= { active: null, cfg: new Map(), hidden: new Set(), list: [], raw: null, sig: null, banner: null, last: '' });
   /* a new file: start from what was saved for it, else from nothing. A re-run of
      the same file (e.g. a new MRL choice) keeps the workspace and its picks. */
-  const st = getState(t);
+  const st = getState(B(t));
   if (R.raw !== st.raw && st.rows.length) {
     R.raw = st.raw; R.active = null; R.cfg.clear(); R.hidden.clear(); R.banner = null;
-    R.sig = t + '-' + hash([...new Set(st.rows.map(r => String(r.loc)))].sort(natural).join('|'));
+    R.sig = t + '-' + hash([...new Set(remapRows(t, st.rows).map(r => String(r.loc)))].sort(natural).join('|'));
     load(t, R);
   }
   return R;
@@ -63,7 +103,7 @@ function load(t, R) {
   try { data = JSON.parse(localStorage.getItem(STORE + R.sig) || 'null'); } catch (e) { /* blocked or broken: start fresh */ }
   if (!data || !Array.isArray(data.cfg)) { R.last = bodyOf(R); return; }
   /* keep only what still exists in this data */
-  const rows = getState(t).rows, cols = groupColumns(t);
+  const rows = remapRows(t, getState(B(t)).rows), cols = groupColumns(t);
   const stOf = new Map(), yrOf = new Map();
   rows.forEach(r => {
     const k = String(r.loc);
@@ -150,8 +190,9 @@ export function repCopyAllBtnHtml(t, isEN) {
 /** Excel sheets for Export: the paragraphs (one row each) and the comparison tables stacked */
 export function repSheets(t, isEN) {
   const R = rep(t), T = TX(isEN);
-  const H = isEN ? { loc: 'Location', no: 'No.', sec: 'Section', para: 'Paragraph', text: 'Summary text', ed: 'Edited by user' }
-    : { loc: 'Location', no: 'ลำดับ', sec: 'หัวข้อ', para: 'ย่อหน้า', text: 'ข้อความสรุป', ed: 'แก้ไขเอง' };
+  const H = isEN ? { lvl: 'Level', loc: 'Name', no: 'No.', sec: 'Section', para: 'Paragraph', text: 'Summary text', ed: 'Edited by user' }
+    : { lvl: 'ระดับ', loc: 'ชื่อ', no: 'ลำดับ', sec: 'หัวข้อ', para: 'ย่อหน้า', text: 'ข้อความสรุป', ed: 'แก้ไขเอง' };
+  const noun = NOUN[LV(t)];
   const text = [], tables = [];
   const cellText = td => {
     const spans = td.querySelectorAll('.locrep-offs > span');
@@ -163,15 +204,15 @@ export function repSheets(t, isEN) {
     allResults(t, L, isEN).forEach((r, i) => {
       if (!r.text) return;
       const title = secTitle(r.sec, T);
-      r.text.split(/\n\s*\n/).filter(p => p.trim()).forEach((p, j) => text.push({ [H.loc]: L.loc, [H.no]: i + 1, [H.sec]: title, [H.para]: j + 1, [H.text]: p.trim(), [H.ed]: r.edited ? (isEN ? 'yes' : 'ใช่') : '' }));
+      r.text.split(/\n\s*\n/).filter(p => p.trim()).forEach((p, j) => text.push({ [H.lvl]: noun, [H.loc]: L.loc, [H.no]: i + 1, [H.sec]: title, [H.para]: j + 1, [H.text]: p.trim(), [H.ed]: r.edited ? (isEN ? 'yes' : 'ใช่') : '' }));
       if (!r.table) return;
       const doc = new DOMParser().parseFromString(r.table, 'text/html');
-      tables.push([`${L.loc} · ${i + 1}. ${title}`]);
+      tables.push([`${noun}: ${L.loc} · ${i + 1}. ${title}`]);
       doc.querySelectorAll('tr').forEach(tr => tables.push([...tr.children].map(cellText)));
       tables.push([]);
     });
   });
-  return { text, textCols: [14, 6, 30, 8, 120, 10], tables, tablesCols: [26, 22, 22, 60] };
+  return { text, textCols: [10, 14, 6, 30, 8, 120, 10], tables, tablesCols: [30, 22, 22, 60] };
 }
 
 /** the clear-all button for the card header ('' when there is nothing to clear) */
@@ -183,9 +224,10 @@ export function repClearBtnHtml(t, isEN) {
 
 /** columns of the file that can group stations: not a parameter, not Location / Station / Year / Project / coordinates */
 export function groupColumns(t) {
-  const st = getState(t), map = getColMap(t);
+  t = B(t);
+  const st = getState(B(t)), map = getColMap(B(t));
   if (!map) return [];
-  const used = new Set([...getParamCols(t), ...['loc', 'st', 'year', 'project', 'utmN', 'utmE', 'paramName', 'value', 'unit', 'mrl'].map(k => map.fields?.[k]).filter(Boolean)]);
+  const used = new Set([...getParamCols(B(t)), ...['loc', 'st', 'year', 'project', 'utmN', 'utmE', 'paramName', 'value', 'unit', 'mrl'].map(k => map.fields?.[k]).filter(Boolean)]);
   return st.cols.filter(c => !used.has(c) && !NOT_A_GROUP.test(c)).filter(c => {
     const v = new Set(st.raw.map(r => r[c]).filter(x => x != null && String(x).trim() !== '').map(x => String(x).trim()));
     return v.size >= 2 && v.size <= Math.max(12, st.raw.length / 2);
@@ -206,9 +248,15 @@ function newSec(kind, L, sm, col) {
   if (kind === 'yr') return { kind, start: years.length >= 3 ? years[years.length - 3] : years[0] ?? null, n: Math.min(3, years.length), scope, pct: 10 };
   return { kind: 'col', col, yr, scope, pct: 20, thr: 10 };
 }
+/** the Area column, when the file has one that can group stations */
+const areaCol = t => { const c = getColVal(B(t), 'area'); return c && groupColumns(t).includes(c) ? c : null; };
+function firstSec(t, L, sm) {
+  if (LV(t) === 'proj' && areaCol(t)) return { ...newSec('col', L, sm, areaCol(t)), between: true };
+  return newSec('ref', L, sm);
+}
 function cfgOf(t, L, sm) {
   const R = rep(t);
-  if (!R.cfg.has(L.loc)) R.cfg.set(L.loc, { secs: [newSec('ref', L, sm)], pdf: true });
+  if (!R.cfg.has(L.loc)) R.cfg.set(L.loc, { secs: [firstSec(t, L, sm)], pdf: true });
   return R.cfg.get(L.loc);
 }
 /** every parameter with data at this Location */
@@ -231,10 +279,10 @@ function refGroups(sec, sm) {
 const tierName = s => s.tier || s.source || '';
 /** one year's exceedances at this Location, per parameter that has a standard */
 function exceedItems(t, L, yr, pks) {
-  const rows = projectRows(t).filter(r => r.loc === L.loc && r.yr === yr);
-  const bdl = projectBdl(t).filter(r => r.loc === L.loc && r.yr === yr);
-  const ov = getLocationOverview(t, rows, bdl)[0];
-  return pks.filter(pk => getStandardsFor(t, pk).length).map(pk => {
+  const rows = rowsOf(t).filter(r => r.loc === L.loc && r.yr === yr);
+  const bdl = bdlOf(t).filter(r => r.loc === L.loc && r.yr === yr);
+  const ov = getLocationOverview(B(t), rows, bdl)[0];
+  return pks.filter(pk => getStandardsFor(B(t), pk).length).map(pk => {
     const e = ov?.exceeding.find(x => x.pk === pk);
     const measured = new Set([...rows, ...bdl].filter(r => r.pk === pk && r.st != null).map(r => r.st));
     const exSt = new Set(e ? e.stations.map(s => s.st) : []);
@@ -251,8 +299,9 @@ const TX = isEN => ({
   open: isEN ? 'Summarise' : 'สรุป',
   on: isEN ? 'Summarising' : 'กำลังสรุป',
   title: isEN ? 'Report summary' : 'สรุปรายงาน',
-  now: isEN ? 'Summarising · Location:' : 'กำลังสรุป · Location:',
-  switchLoc: isEN ? 'Switch Location' : 'เปลี่ยน Location',
+  now: n => isEN ? `Summarising · ${n}:` : `กำลังสรุป · ${n}:`,
+  switchLoc: n => isEN ? `Switch ${n}` : `เปลี่ยน ${n}`,
+  kBetween: isEN ? 'Compare the Fields' : 'เทียบระหว่าง Field',
   closeWs: isEN ? 'Close' : 'ปิด',
   kRef: isEN ? 'Compare with reference / baseline' : 'เทียบ Reference / Baseline',
   kYr: isEN ? 'Change over the years' : 'เปรียบเทียบรายปี',
@@ -344,9 +393,9 @@ const TX = isEN => ({
   notYet: isEN ? 'Not summarised' : 'ยังไม่สรุป',
   doneN: n => isEN ? `${n} summar${n > 1 ? 'ies' : 'y'}` : `สรุปแล้ว ${n} หัวข้อ`,
   noText: isEN ? 'incomplete' : 'ยังไม่ครบ',
-  short: s => s.kind === 'ref' ? 'Baseline / REF' : s.kind === 'yr' ? (isEN ? 'Years' : 'รายปี') : s.col,
+  short: s => s.kind === 'ref' ? 'Baseline / REF' : s.kind === 'yr' ? (isEN ? 'Years' : 'รายปี') : s.between ? (isEN ? 'Between Fields' : 'ระหว่าง Field') : s.col,
 });
-const secTitle = (s, T) => s.kind === 'ref' ? T.kRef : s.kind === 'yr' ? T.kYr : T.kCol(s.col);
+const secTitle = (s, T) => s.kind === 'ref' ? T.kRef : s.kind === 'yr' ? T.kYr : s.between ? T.kBetween : T.kCol(s.col);
 
 const relCls = r => !r ? '' : r.kind === 'hi' ? 'up' : r.kind === 'lo' ? 'dn' : 'eq';
 function relTxt(r, isEN) {
@@ -389,8 +438,19 @@ function secResult(t, L, sec, isEN, sm) {
     if (!refs.length) return { html: `<p class="locrep-err">${T.pickRef}</p>`, text: '' };
     const c = { ...sec, refs, refGroups: groups, pks };
     const res = compareRef(sm, L.loc, c);
-    const ex = exceedParagraph(sec.yr, exceedItems(t, L, sec.yr, pks), sec.thr, isEN);
-    const text = [refParagraph(t, L.loc, c, res, isEN), ex].filter(Boolean).join('\n\n');
+    const exItems = exceedItems(t, L, sec.yr, pks);
+    let ex = exceedParagraph(sec.yr, exItems, sec.thr, isEN);
+    if (LV(t) === 'field') {
+      /* a Field: the standards paragraph is split by its Locations */
+      const byLoc = new Map();
+      [...rowsOf(t), ...bdlOf(t)].forEach(r => {
+        if (r.loc !== L.loc || r.yr !== sec.yr || r.st == null) return;
+        if (!byLoc.has(String(r.loc0))) byLoc.set(String(r.loc0), new Set());
+        byLoc.get(String(r.loc0)).add(r.st);
+      });
+      if (byLoc.size > 1) ex = columnExceedParagraph(sec.yr, 'Location', exceedByGroup([...byLoc].sort((a, b) => natural(a[0], b[0])).map(([label, stations]) => ({ label, stations })), exItems), sec.thr, isEN, true);
+    }
+    const text = [refParagraph(B(t), L.loc, c, res, isEN), ex].filter(Boolean).join('\n\n');
     const table = sec.basis === 'station'
       ? `<table class="locrep-out"><tr><th>Parameter</th><th>${T.thRef}${T.mean}</th><th>${T.thOff(sec.pct)}</th></tr>${res.rows.map(r => {
           const off = r.stations.filter(s => s.rel && s.rel.kind !== 'eq');
@@ -410,17 +470,17 @@ function secResult(t, L, sec, isEN, sm) {
     if (years.length < 2) return { html: `<p class="locrep-err">${T.fewYr}</p>`, text: '' };
     const c = { years, pks, pct: sec.pct };
     const res = compareYears(sm, L.loc, c);
-    const exItems = pks.filter(pk => getStandardsFor(t, pk).length).map(pk => ({
+    const exItems = pks.filter(pk => getStandardsFor(B(t), pk).length).map(pk => ({
       pk, per: years.map(yr => { const it = exceedItems(t, L, yr, [pk])[0]; return { yr, n: it ? it.ex.length : 0, m: it ? it.m : 0 }; }),
     }));
-    const text = [yearParagraph(t, L.loc, c, res, isEN), exceedYearsParagraph(years, exItems, isEN)].filter(Boolean).join('\n\n');
+    const text = [yearParagraph(B(t), L.loc, c, res, isEN), exceedYearsParagraph(years, exItems, isEN)].filter(Boolean).join('\n\n');
     const table = `<table class="locrep-out"><tr><th>Parameter</th>${years.map(y => `<th>${y}</th>`).join('')}<th>${T.thChg} (${years[0]}→${years[years.length - 1]})</th></tr>${res.map(r =>
       `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${years.map(y => `<td>${fmtVal(r.by[y])}</td>`).join('')}<td class="${relCls(r.rel)}">${r.rel ? (r.rel.kind === 'eq' ? (isEN ? 'similar ' : 'ใกล้เคียง ') : r.rel.kind === 'hi' ? (isEN ? 'up ' : 'เพิ่มขึ้น ') : (isEN ? 'down ' : 'ลดลง ')) + `${r.rel.p >= 0 ? '+' : ''}${Math.round(r.rel.p)}%` : '—'}</td></tr>`).join('')}</table>`;
     return { html: table + paras(text), text, table };
   }
   /* by column: the station's value of that column in the chosen year */
   const stGroup = new Map();
-  projectRows(t).forEach(r => {
+  rowsOf(t).forEach(r => {
     if (r.loc !== L.loc || r.yr !== sec.yr || r.st == null || stGroup.has(r.st)) return;
     const v = r.src?.[sec.col];
     if (v != null && String(v).trim() !== '') stGroup.set(r.st, v);
@@ -433,7 +493,8 @@ function secResult(t, L, sec, isEN, sm) {
   if (sec.thr == null) sec.thr = 10;
   const byGroup = exceedByGroup(res.groups, exceedItems(t, L, sec.yr, pks));
   const exOf = new Map(byGroup.map(it => [it.pk, new Map(it.per.map(p => [p.label, p]))]));
-  const text = [columnParagraph(t, L.loc, { col: sec.col, yr: sec.yr }, res, isEN), columnExceedParagraph(sec.yr, sec.col, byGroup, sec.thr, isEN)].filter(Boolean).join('\n\n');
+  const colName = sec.between ? 'Field' : sec.col;
+  const text = [columnParagraph(B(t), L.loc, { col: colName, yr: sec.yr }, res, isEN), columnExceedParagraph(sec.yr, colName, byGroup, sec.thr, isEN, !!sec.between)].filter(Boolean).join('\n\n');
   const patCls = p => p === 'dec' ? 'dn' : p === 'inc' ? 'up' : 'eq';
   const table = `<table class="locrep-out"><tr><th>Parameter</th>${res.groups.map(g => `<th>${esc(g.label)} <span class="locrep-n">(${g.stations.size})</span></th>`).join('')}<th>${T.thPat}</th></tr>${res.rows.map(r =>
     `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${r.by.map((v, gi) => { const p = exOf.get(r.pk)?.get(res.groups[gi].label);
@@ -443,7 +504,7 @@ function secResult(t, L, sec, isEN, sm) {
 
 /** every section of a Location, in order — for copy and PDF */
 function allResults(t, L, isEN) {
-  const sm = stationMeans(projectRows(t));
+  const sm = stationMeans(rowsOf(t));
   const cfg = cfgOf(t, L, sm);
   return cfg.secs.map(sec => ({ sec, ...withEdit(sec, secResult(t, L, sec, isEN, sm)) }));
 }
@@ -515,25 +576,30 @@ function secHtml(t, L, sec, i, isEN, sm) {
 }
 
 function workspaceInner(t, L, isEN) {
-  const sm = stationMeans(projectRows(t));
+  const sm = stationMeans(rowsOf(t));
   const cfg = cfgOf(t, L, sm), T = TX(isEN);
   const R = rep(t);
-  const type = TYPE_CFG[t]?.name || t;
-  const projs = [...new Set(projectRows(t).filter(r => r.loc === L.loc).map(r => r.proj).filter(p => p && p !== '—'))];
-  const crumb = [T.title, type, projs.length ? 'Project: ' + projs.join(', ') : ''].filter(Boolean).join(' · ');
+  const type = TYPE_CFG[B(t)]?.name || t;
+  /* what this Location / Field / Project holds, for the crumb */
+  const mine = rowsOf(t).filter(r => r.loc === L.loc);
+  const vals = k => [...new Set(mine.map(r => r[k]).filter(v => !blank(v)).map(String))].sort(natural);
+  const lv = LV(t), noun = NOUN[lv];
+  const crumb = [T.title, type, lv === 'loc' && vals('proj').length ? 'Project: ' + vals('proj').join(', ') : '',
+    lv === 'proj' && vals('area').length ? 'Field: ' + vals('area').join(', ') : '',
+    lv !== 'loc' ? 'Location: ' + vals('loc0').join(', ') : ''].filter(Boolean).join(' · ');
   const cols = groupColumns(t);
   const opt = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
   return `<div class="locrep-top">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-      <div class="locrep-heading"><span class="locrep-crumb">${esc(crumb)}</span><span class="locrep-big">${T.now} <b>${esc(L.loc)}</b></span></div>
-      <label class="locrep-switch"><span>${T.switchLoc}</span><select class="locrep-in" data-k="active">${R.list.map(x => `<option value="${esc(x.loc)}"${x.loc === L.loc ? ' selected' : ''}>${esc(x.loc)}</option>`).join('')}</select></label>
+      <div class="locrep-heading"><span class="locrep-crumb">${esc(crumb)}</span><span class="locrep-big">${T.now(noun)} <b>${esc(L.loc)}</b></span></div>
+      <label class="locrep-switch"><span>${T.switchLoc(noun)}</span><select class="locrep-in" data-k="active">${R.list.map(x => `<option value="${esc(x.loc)}"${x.loc === L.loc ? ' selected' : ''}>${esc(x.loc)}</option>`).join('')}</select></label>
       <button type="button" class="btn locrep-reset">${T.resetLoc(esc(L.loc))}</button>
       <button type="button" class="btn locrep-close">${T.closeWs}</button>
     </div>
     <div class="locrep-body">
       ${cfg.secs.length ? cfg.secs.map((s, i) => secHtml(t, L, s, i, isEN, sm)).join('') : `<p class="locrep-emptysec">${T.empty}</p>`}
       <div class="locrep-addsec"><span class="locrep-plus" aria-hidden="true">+</span><span>${T.addSec}</span>
-        <select class="locrep-addsel" aria-label="${T.addSec}">${opt('', T.addPick)}${opt('ref', T.kRef)}${opt('yr', T.kYr)}
+        <select class="locrep-addsel" aria-label="${T.addSec}">${opt('', T.addPick)}${lv === 'proj' && areaCol(t) ? opt('between', T.kBetween) : ''}${opt('ref', T.kRef)}${opt('yr', T.kYr)}
           <optgroup label="${esc(T.byCols)}">${cols.length ? cols.map(c => opt('col:' + c, c)).join('') : `<option value="" disabled>${T.noCols}</option>`}</optgroup></select>
         <button type="button" class="btn locrep-addbtn">${T.addBtn}</button><span class="locrep-adderr" aria-live="polite"></span></div>
       <div class="locrep-acts"><button type="button" class="btn locrep-copy">${T.copy}</button>
@@ -656,8 +722,8 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
       const v = box.querySelector('.locrep-addsel').value;
       if (!v) { box.querySelector('.locrep-adderr').textContent = TX(LANG === 'en').addErr; return; }
       const L = findL(box.dataset.loc);
-      const sm = stationMeans(projectRows(t));
-      cfg.secs.push(v.startsWith('col:') ? newSec('col', L, sm, v.slice(4)) : newSec(v, L, sm));
+      const sm = stationMeans(rowsOf(t));
+      cfg.secs.push(v === 'between' ? { ...newSec('col', L, sm, areaCol(t)), between: true } : v.startsWith('col:') ? newSec('col', L, sm, v.slice(4)) : newSec(v, L, sm));
       redraw(box);
       box.querySelector(`.locrep-sec[data-s="${cfg.secs.length - 1}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
@@ -687,7 +753,7 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     if (e.target.closest('.locrep-ecancel')) { sec._editing = false; redraw(box); return; }
     if (e.target.closest('.locrep-esave')) {
       const val = box.querySelector(`.locrep-sec[data-s="${si}"] .locrep-ta`)?.value ?? '';
-      const auto = secResult(t, findL(box.dataset.loc), sec, LANG === 'en', stationMeans(projectRows(t))).text;
+      const auto = secResult(t, findL(box.dataset.loc), sec, LANG === 'en', stationMeans(rowsOf(t))).text;
       if (val.trim() === auto.trim()) { delete sec.edit; delete sec.editBase; } else { sec.edit = val.trim(); sec.editBase = auto; }
       sec._editing = false; redraw(box);
       return;
@@ -719,7 +785,7 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     if (!L || !s) { hits.hidden = true; hits.innerHTML = ''; return; }
     const T = TX(LANG === 'en');
     const found = [];
-    stationsByLoc(stationMeans(projectRows(t))).filter(g => g.loc !== L.loc).forEach(g => {
+    stationsByLoc(stationMeans(rowsOf(t))).filter(g => g.loc !== L.loc).forEach(g => {
       if (String(g.loc).toLowerCase().includes(s)) found.push({ loc: g.loc, st: '', label: `${g.loc} · ${T.wholeLoc} (${g.stations.length})` });
       g.stations.forEach(st => { if (String(st).toLowerCase().includes(s)) found.push({ loc: g.loc, st, label: `${st} · ${g.loc}` }); });
     });
@@ -751,7 +817,7 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     else if (k === 'refYr') sec.refYr = inp.value === 'same' || inp.value === 'all' ? inp.value : Number(inp.value);
     else if (k === 'scope') {
       /* switching to "choose" starts from what the section covered so far */
-      if (inp.value === 'pick' && !sec.pks) sec.pks = pksFor(findL(box.dataset.loc), sec, stationMeans(projectRows(t)));
+      if (inp.value === 'pick' && !sec.pks) sec.pks = pksFor(findL(box.dataset.loc), sec, stationMeans(rowsOf(t)));
       sec.scope = inp.value;
       const si = inp.closest('.locrep-sec').dataset.s;
       redraw(box);

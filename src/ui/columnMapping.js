@@ -18,13 +18,14 @@ function escHtml(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-const SINGULAR_FIELDS = ['year', 'project', 'loc', 'st', 'utmN', 'utmE', 'direction', 'wl', 'paramName', 'value', 'unit', 'mrl'];
+const SINGULAR_FIELDS = ['year', 'project', 'area', 'loc', 'st', 'utmN', 'utmE', 'direction', 'wl', 'paramName', 'value', 'unit', 'mrl'];
 
 function ROLES(t, isEN, layout) {
   const roles = [
     { v: '', l: isEN ? 'Ignore' : 'ไม่ใช้' },
     { v: 'year', l: isEN ? 'Year' : 'ปี' },
     { v: 'project', l: isEN ? 'Project' : 'โครงการ' },
+    { v: 'area', l: isEN ? 'Field / Area' : 'Field / Area (พื้นที่)' },
     { v: 'loc', l: 'Location' },
     { v: 'st', l: 'Station' },
     { v: 'utmN', l: 'N_UTM' },
@@ -46,6 +47,7 @@ function ROLES(t, isEN, layout) {
 const EXACT = {
   year: ['year', 'ปี'],
   project: ['project', 'โครงการ'],
+  area: ['area', 'field', 'พื้นที่'],
   loc: ['location', 'loc'],
   st: ['station', 'st'],
   utmN: ['n_utm', 'n_utm ind75', 'n_utm_ind75', 'utm_n'],
@@ -54,7 +56,7 @@ const EXACT = {
   wl: ['depth level', 'depth level of sampling', 'depth', 'ระดับความลึก'],
 };
 const FUZZY = {
-  year: ['year', 'ปี'], project: ['project', 'โครงการ'],
+  year: ['year', 'ปี'], project: ['project', 'โครงการ'], area: ['area', 'field', 'พื้นที่'],
   loc: ['location', 'บริเวณ'], st: ['station', 'สถานี'],
   utmN: ['utm_n', 'northing', ' n '], utmE: ['utm_e', 'easting', ' e '],
   direction: ['direction', 'ทิศ'],

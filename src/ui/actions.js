@@ -77,7 +77,9 @@ export function doExport(t) {
       window.XLSX.utils.book_append_sheet(wb, ws4, isEN ? 'Exceedances' : 'รายละเอียดที่เกินมาตรฐาน');
     }
     /* the report summaries written in the Location card (with the user's own edits) */
-    const RS = repSheets(t, isEN);
+    /* Project, Field and Location cards, in that order */
+    const all = ['proj', 'field', 'loc'].map(lv => repSheets(lv === 'loc' ? t : `${t}@${lv}`, isEN));
+    const RS = { text: all.flatMap(x => x.text), tables: all.flatMap(x => x.tables), textCols: all[0].textCols, tablesCols: all[0].tablesCols };
     if (RS.text.length) {
       const ws5 = window.XLSX.utils.json_to_sheet(RS.text);
       ws5['!cols'] = RS.textCols.map(w => ({ wch: w }));

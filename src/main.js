@@ -37,7 +37,10 @@ function loadDemo(t) {
   if (!data) return;
   loadDemoInto(t, data, {
     name: `Demo: ${TYPE_CFG[t].name}`,
-    sub: `${data.length} ${LANG === 'en' ? 'rows' : 'แถว'} · 2 locations · 10 stations · 4 yrs`,
+    /* counted from the data, so the label stays right when the demo changes */
+    sub: (() => { const n = k => new Set(data.map(r => r[k]).filter(v => v != null && v !== '')).size;
+      const yrs = n('Year'), locs = n('Location'), sts = n('Station');
+      return `${data.length} ${LANG === 'en' ? 'rows' : 'แถว'} · ${locs} locations · ${sts} stations · ${yrs} yrs`; })(),
   });
   seedDemoConfig(t);
 }

@@ -98,7 +98,8 @@ export function getState(t) {
 export function setRaw(t, raw) {
   const s = getState(t);
   s.raw = raw;
-  s.cols = raw.length > 0 ? Object.keys(raw[0]) : [];
+  /* every column that appears in any row (a blank cell in row 1 leaves its key out) */
+  s.cols = [...new Set(raw.flatMap(r => Object.keys(r)))];
   s.colMap = null;
   s.rows = [];
   s.bdlSkipped = [];

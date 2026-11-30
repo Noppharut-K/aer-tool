@@ -44,14 +44,15 @@ export function renderDashboard(t) {
     </div>`;
     document.getElementById(`${t}-kpi-strip`).innerHTML = '';
     renderOverviewFilter(t, () => renderDashboard(t));
-    renderLocSummary(t);
+    ['proj', 'field', 'loc'].forEach(lv => renderLocSummary(t, undefined, lv));
     return;
   }
   body.classList.remove('is-empty');
   /* Year / Location filter (Sediment): everything below reads the picked rows */
   renderOverviewFilter(t, () => renderDashboard(t));
   const rows = filteredRows(t);
-  renderLocSummary(t, rows);
+  /* Project → Field → Location: wide to narrow */
+  ['proj', 'field', 'loc'].forEach(lv => renderLocSummary(t, rows, lv));
 
   const dims = checkedFields(t);
   const zThreshold = parseFloat(document.getElementById(`${t}-outlier`)?.value) || 0;

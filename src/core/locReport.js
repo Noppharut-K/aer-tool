@@ -169,11 +169,14 @@ export function exceedByGroup(groups, items) {
  *  ส่วนกลุ่ม 2000–2500 ไม่เกินเกณฑ์". Counts only — station names are on the card.
  * Works for any column: numeric bands or text values alike.
  */
-export function columnExceedParagraph(yr, col, byGroup, thr, isEN) {
+export function columnExceedParagraph(yr, col, byGroup, thr, isEN, plain = false) {
   const items = byGroup.filter(it => it.per.length);
   if (!items.length) return '';
   const head = isEN ? `Against the standards in ${yr}, by ${col}: ` : `เมื่อเทียบกับเกณฑ์มาตรฐาน ปี ${yr} แยกตาม ${col} พบว่า `;
-  const g = l => isEN ? `group ${l}` : `กลุ่ม ${l}`;
+  /* plain: the groups are named things (Locations, Fields), not bands of a column */
+  const g = l => plain ? String(l) : isEN ? `group ${l}` : `กลุ่ม ${l}`;
+  const grp = plain ? col : (isEN ? 'group' : 'กลุ่ม'); // "every Location" / "ทุกกลุ่ม"
+  const sp = plain && !isEN ? ' ' : ''; // Thai: "ใน Loc-A", but "ในกลุ่ม A"
   /* same words as the Baseline paragraph: every / most / n of m */
   const cnt = p => p.n === p.m ? (isEN ? `every station (${p.m})` : `ทุกสถานี (${p.m} สถานี)`)
     : p.n > p.m / 2 ? (isEN ? `most stations (${p.n} of ${p.m})` : `สถานีส่วนใหญ่ (${p.n} จาก ${p.m} สถานี)`)
@@ -190,15 +193,15 @@ export function columnExceedParagraph(yr, col, byGroup, thr, isEN) {
       return;
     }
     if (it.per.length > 1 && hit.length === it.per.length && hit.every(p => p.n === p.m)) {
-      parts.push(isEN ? `${it.pk} exceeds at every station in every group` : `${it.pk} เกินเกณฑ์ทุกสถานีในทุกกลุ่ม`);
+      parts.push(isEN ? `${it.pk} exceeds at every station in every ${grp}` : `${it.pk} เกินเกณฑ์ทุกสถานีในทุก${sp}${grp}`);
       return;
     }
-    const lead = it.per.length === 1 ? (isEN ? ' in' : 'ใน') : hit.length === it.per.length ? (isEN ? ' in every group:' : 'ทุกกลุ่ม โดย') : hit.length === 1 ? (isEN ? ' only in' : 'เฉพาะ') : (isEN ? ' in' : 'ใน');
+    const lead = it.per.length === 1 ? (isEN ? ' in' : 'ใน' + sp) : hit.length === it.per.length ? (isEN ? ` in every ${grp}:` : `ทุก${sp}${grp} โดย${sp}`) : hit.length === 1 ? (isEN ? ' only in' : 'เฉพาะ' + sp) : (isEN ? ' in' : 'ใน' + sp);
     const what = list(hit.map(p => `${g(p.label)} ${cnt(p)}`), isEN);
-    const rest = none.length ? (isEN ? `; ${list(none.map(p => p.label), isEN)} within the standard` : ` ส่วน${g(list(none.map(p => p.label), isEN))} ไม่เกินเกณฑ์`) : '';
+    const rest = none.length ? (isEN ? `; ${list(none.map(p => p.label), isEN)} within the standard` : ` ส่วน${plain ? ' ' : ''}${g(list(none.map(p => p.label), isEN))} ไม่เกินเกณฑ์`) : '';
     parts.push(isEN ? `${it.pk} exceeds${lead} ${what}${rest}` : `${it.pk} เกินเกณฑ์${lead}${what}${rest}`);
   });
-  if (clean.length) parts.push(isEN ? `${list(clean, isEN)}: within the standard in every group` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ไม่เกินเกณฑ์ในทุกกลุ่ม`);
+  if (clean.length) parts.push(isEN ? `${list(clean, isEN)}: within the standard in every ${grp}` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ไม่เกินเกณฑ์ในทุก${sp}${grp}`);
   return head + parts.join(isEN ? '; ' : ' ') + (isEN ? '.' : '');
 }
 

@@ -14,6 +14,8 @@ import { isViewHidden } from './buildPage.js';
 export const OVF_TYPES = ['sed'];
 
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+/* rows with no Project read '—' (e.g. reference stations) */
+const show = (v, isEN) => v === '—' ? (isEN ? '(none)' : '(ไม่ระบุ)') : v;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* per tab: { sig, vals: {proj: [...], yr: [...], loc: [...]}, pick: {proj|yr|loc: Set|null} } — null = all.
@@ -83,7 +85,7 @@ function label(f, k, isEN) {
   if (!pick) return isEN ? 'All' : 'ทั้งหมด';
   if (!pick.size) return isEN ? 'None' : 'ไม่ได้เลือก';
   const chosen = all.filter(v => pick.has(v));
-  return chosen.length <= 2 ? chosen.join(', ') : (isEN ? `${chosen.length} of ${all.length}` : `${chosen.length} จาก ${all.length}`);
+  return chosen.length <= 2 ? chosen.map(v => show(v, isEN)).join(', ') : (isEN ? `${chosen.length} of ${all.length}` : `${chosen.length} จาก ${all.length}`);
 }
 
 /** Draw the filter bar (once per dataset — later calls only refresh labels,
@@ -120,7 +122,7 @@ export function renderOverviewFilter(t, onChange) {
         ${f.vals[F.k].length > 6 ? `<input type="search" class="ovf-q" placeholder="${isEN ? 'Search…' : 'ค้นหา…'}" autocomplete="off">` : ''}
         <div class="ovf-acts"><button type="button" data-act="all">${isEN ? 'Select all' : 'เลือกทั้งหมด'}</button><button type="button" data-act="none">${isEN ? 'Clear' : 'ล้าง'}</button></div>
         <div class="ovf-list" role="group" aria-label="${isEN ? F.en : F.th}">
-          ${f.vals[F.k].map(v => `<label><input type="checkbox" value="${esc(v)}"> <span>${esc(v)}</span></label>`).join('')}
+          ${f.vals[F.k].map(v => `<label><input type="checkbox" value="${esc(v)}"> <span>${esc(show(v, isEN))}</span></label>`).join('')}
           <div class="ovf-empty" hidden>${isEN ? 'No match' : 'ไม่พบ'}</div>
         </div>
       </div>

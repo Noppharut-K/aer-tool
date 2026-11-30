@@ -1116,7 +1116,8 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .locsum-loc{font-weight:700;color:var(--text);white-space:nowrap;}
 .locsum-table td.locsum-loc{font-size:24px;font-weight:800;line-height:1.15;letter-spacing:-.01em;}
 
-.locsum-locname{vertical-align:middle;}
+.locsum-locname{vertical-align:middle;white-space:nowrap;}
+.locsum-memb{display:block;font-size:11.5px;font-weight:400;color:var(--text3);letter-spacing:0;white-space:normal;max-width:260px;margin-top:2px;line-height:1.4;}
 .locsum-hide{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin:0 6px 0 -4px;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--white);color:var(--text2);cursor:pointer;vertical-align:middle;}
 .locsum-hide:hover{color:var(--blue);border-color:var(--blue);}
 .locsum-hide svg{width:13px;height:13px;transition:transform .15s;}
