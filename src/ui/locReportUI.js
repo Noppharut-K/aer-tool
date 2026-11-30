@@ -21,7 +21,7 @@ import { LANG } from '../utils/lang.js';
 import { fmtVal } from '../core/analysis.js';
 import {
   stationMeans, locYears, stationsByLoc, compareRef, compareYears, refParagraph, yearParagraph,
-  exceedParagraph, exceedYearsParagraph, compareByColumn, columnParagraph,
+  exceedParagraph, exceedYearsParagraph, compareByColumn, columnParagraph, exceedByGroup, columnExceedParagraph,
 } from '../core/locReport.js';
 import { getLocationOverview } from '../core/report.js';
 import { projectRows, projectBdl } from './overviewFilter.js';
@@ -330,6 +330,7 @@ const TX = isEN => ({
   clearAsk: n => isEN ? `Clear the summaries of ${n} Location${n === 1 ? '' : 's'}? This can't be undone (your data stays).` : `ล้างหัวข้อสรุปของทั้ง ${n} Location? ย้อนกลับไม่ได้ (ข้อมูลไม่หาย)`,
   clearYes: isEN ? 'Clear' : 'ล้างเลย',
   cancel: isEN ? 'Cancel' : 'ยกเลิก',
+  exG: (n, m) => isEN ? `over ${n}/${m}` : `เกิน ${n}/${m}`,
   eOpen: isEN ? 'Edit text' : 'แก้ไขข้อความ',
   eSave: isEN ? 'Save' : 'บันทึก',
   eHint: isEN ? 'A blank line starts a new paragraph.' : 'เว้นบรรทัดว่าง = ขึ้นย่อหน้าใหม่',
@@ -427,13 +428,16 @@ function secResult(t, L, sec, isEN, sm) {
   if (!stGroup.size) return { html: `<p class="locrep-err">${T.noCol}</p>`, text: '' };
   const res = compareByColumn(sm, L.loc, stGroup, { col: sec.col, yr: sec.yr, pks, pct: sec.pct });
   sec._numeric = res.numeric;
-  /* like every section: what went over a standard that year, under the same count rule */
+  /* like every section: what went over a standard that year — here split by the column's groups,
+     with the Baseline count rule (up to thr % of the Location's stations are named) */
   if (sec.thr == null) sec.thr = 10;
-  const ex = exceedParagraph(sec.yr, exceedItems(t, L, sec.yr, pks), sec.thr, isEN);
-  const text = [columnParagraph(t, L.loc, { col: sec.col, yr: sec.yr }, res, isEN), ex].filter(Boolean).join('\n\n');
+  const byGroup = exceedByGroup(res.groups, exceedItems(t, L, sec.yr, pks));
+  const exOf = new Map(byGroup.map(it => [it.pk, new Map(it.per.map(p => [p.label, p]))]));
+  const text = [columnParagraph(t, L.loc, { col: sec.col, yr: sec.yr }, res, isEN), columnExceedParagraph(sec.yr, sec.col, byGroup, sec.thr, isEN)].filter(Boolean).join('\n\n');
   const patCls = p => p === 'dec' ? 'dn' : p === 'inc' ? 'up' : 'eq';
   const table = `<table class="locrep-out"><tr><th>Parameter</th>${res.groups.map(g => `<th>${esc(g.label)} <span class="locrep-n">(${g.stations.size})</span></th>`).join('')}<th>${T.thPat}</th></tr>${res.rows.map(r =>
-    `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${r.by.map(v => `<td>${fmtVal(v)}</td>`).join('')}<td class="${patCls(r.pattern)}">${r.pattern ? T.pat[r.pattern] : '—'}</td></tr>`).join('')}</table>`;
+    `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${r.by.map((v, gi) => { const p = exOf.get(r.pk)?.get(res.groups[gi].label);
+      return `<td>${fmtVal(v)}${p ? ` <span class="locrep-exg${p.n ? ' on' : ''}">${T.exG(p.n, p.m)}</span>` : ''}</td>`; }).join('')}<td class="${patCls(r.pattern)}">${r.pattern ? T.pat[r.pattern] : '—'}</td></tr>`).join('')}</table>`;
   return { html: table + paras(text), text, table };
 }
 

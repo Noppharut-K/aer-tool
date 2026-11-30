@@ -151,6 +151,57 @@ export function exceedParagraph(yr, items, thr, isEN) {
   return head + parts.join(isEN ? '; ' : ' ') + (isEN ? '.' : '');
 }
 
+/** exceedances counted per group of a column: [{ pk, per: [{ label, n, m }] }] (groups with no reading left out) */
+export function exceedByGroup(groups, items) {
+  return items.map(it => {
+    const ex = new Set(it.ex.map(x => String(x.st))), have = new Set([...it.ex.map(x => String(x.st)), ...it.ok.map(String)]);
+    const per = groups.map(g => {
+      const sts = [...g.stations].map(String).filter(st => have.has(st));
+      return { label: g.label, n: sts.filter(st => ex.has(st)).length, m: sts.length, ex: it.ex.filter(x => g.stations.has(x.st) || g.stations.has(String(x.st))) };
+    }).filter(p => p.m);
+    return { pk: it.pk, unit: it.unit, per };
+  });
+}
+
+/**
+ * Exceedances split by the groups of a column (Distance bands, Direction …):
+ * "Arsenic เกินเกณฑ์ในกลุ่ม 150–600 ทุกสถานี (3 สถานี) และกลุ่ม 800–1600 1 จาก 4 สถานี
+ *  ส่วนกลุ่ม 2000–2500 ไม่เกินเกณฑ์". Counts only — station names are on the card.
+ * Works for any column: numeric bands or text values alike.
+ */
+export function columnExceedParagraph(yr, col, byGroup, thr, isEN) {
+  const items = byGroup.filter(it => it.per.length);
+  if (!items.length) return '';
+  const head = isEN ? `Against the standards in ${yr}, by ${col}: ` : `เมื่อเทียบกับเกณฑ์มาตรฐาน ปี ${yr} แยกตาม ${col} พบว่า `;
+  const g = l => isEN ? `group ${l}` : `กลุ่ม ${l}`;
+  /* same words as the Baseline paragraph: every / most / n of m */
+  const cnt = p => p.n === p.m ? (isEN ? `every station (${p.m})` : `ทุกสถานี (${p.m} สถานี)`)
+    : p.n > p.m / 2 ? (isEN ? `most stations (${p.n} of ${p.m})` : `สถานีส่วนใหญ่ (${p.n} จาก ${p.m} สถานี)`)
+    : (isEN ? `${p.n} of ${p.m} stations` : `${p.n} จาก ${p.m} สถานี`);
+  const parts = [], clean = [];
+  items.forEach(it => {
+    const hit = it.per.filter(p => p.n), none = it.per.filter(p => !p.n);
+    if (!hit.length) { clean.push(it.pk); return; }
+    /* same rule as Baseline, over the whole Location: up to thr % of its stations → name them (with their group) */
+    const nAll = hit.reduce((a, p) => a + p.n, 0), mAll = it.per.reduce((a, p) => a + p.m, 0);
+    if (nAll / mAll * 100 <= thr) {
+      const named = hit.flatMap(p => p.ex.map(x => isEN ? `${x.st} (${g(p.label)}, ${u(x.val, it.unit)}, over ${x.tier})` : `${x.st} (${g(p.label)}, ${u(x.val, it.unit)}, เกิน ${x.tier})`));
+      parts.push(isEN ? `${it.pk} exceeds at ${list(named, isEN)}` : `${it.pk} เกินเกณฑ์ที่สถานี ${list(named, isEN)}`);
+      return;
+    }
+    if (it.per.length > 1 && hit.length === it.per.length && hit.every(p => p.n === p.m)) {
+      parts.push(isEN ? `${it.pk} exceeds at every station in every group` : `${it.pk} เกินเกณฑ์ทุกสถานีในทุกกลุ่ม`);
+      return;
+    }
+    const lead = it.per.length === 1 ? (isEN ? ' in' : 'ใน') : hit.length === it.per.length ? (isEN ? ' in every group:' : 'ทุกกลุ่ม โดย') : hit.length === 1 ? (isEN ? ' only in' : 'เฉพาะ') : (isEN ? ' in' : 'ใน');
+    const what = list(hit.map(p => `${g(p.label)} ${cnt(p)}`), isEN);
+    const rest = none.length ? (isEN ? `; ${list(none.map(p => p.label), isEN)} within the standard` : ` ส่วน${g(list(none.map(p => p.label), isEN))} ไม่เกินเกณฑ์`) : '';
+    parts.push(isEN ? `${it.pk} exceeds${lead} ${what}${rest}` : `${it.pk} เกินเกณฑ์${lead}${what}${rest}`);
+  });
+  if (clean.length) parts.push(isEN ? `${list(clean, isEN)}: within the standard in every group` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ไม่เกินเกณฑ์ในทุกกลุ่ม`);
+  return head + parts.join(isEN ? '; ' : ' ') + (isEN ? '.' : '');
+}
+
 /** Exceedances across a span of years: "Mercury เกินเกณฑ์ 3, 4 และ 5 สถานี ในปี 2021, 2022 และ 2023 ตามลำดับ (จาก 10 สถานี)"
     items: [{ pk, per: [{ yr, n, m }] }] */
 export function exceedYearsParagraph(years, items, isEN) {

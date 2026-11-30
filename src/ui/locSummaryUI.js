@@ -282,6 +282,7 @@ tr.locrep-row td{background:#f7f8fa;}
 .locrep-out{border-collapse:collapse;font-size:11px;margin:0 0 6px;width:auto;}
 .locrep-out th{font-size:10.5px;font-weight:700;color:#6b7080;background:none;padding:2px 10px 2px 0;border-bottom:1px solid #e2e4ea;}
 .locrep-out td{padding:2px 10px 2px 0;border-bottom:1px solid #eceef2;}
+.locrep-exg{display:block;font-size:9.5px;color:#6b7080;} .locrep-exg.on{color:#c41a1a;font-weight:700;}
 .locrep-out .up{color:#c41a1a;} .locrep-out .dn{color:#0d7a52;} .locrep-out .eq{color:#6b7080;}
 .locrep-para{font-size:12px;line-height:1.7;color:#1a1d27;}
 .locrep-para+.locrep-para{margin-top:4px;}
