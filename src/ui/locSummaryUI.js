@@ -158,8 +158,9 @@ function tableHtml(list, isEN, full, id) {
     const cls = [L.exceeding.length ? 'row-exceed' : '', !full && activeLoc(id) === L.loc && !hid ? 'locrep-cur' : '', hid ? 'locsum-hid' : ''].filter(Boolean).join(' ');
     /* a Field / Project row names what it holds */
     const memb = !L.members ? '' : `<span class="locsum-memb">${[lv === 'proj' && L.members.fields.length ? 'Field: ' + L.members.fields.join(', ') : '', 'Location: ' + L.members.locs.join(', ')].filter(Boolean).map(esc).join('<br>')}</span>`;
-    const locCell = full ? `<td class="locsum-loc">${esc(L.loc)}${memb}</td>`
-      : `<td class="locsum-loc"><button type="button" class="locsum-hide" data-loc="${esc(L.loc)}" aria-expanded="${!hid}" title="${hid ? (isEN ? 'Show details' : 'แสดงรายละเอียด') : (isEN ? 'Hide details' : 'ซ่อนรายละเอียด')}">
+    const lc = String(L.loc).length > 18 ? 'locsum-loc long' : 'locsum-loc';
+    const locCell = full ? `<td class="${lc}">${esc(L.loc)}${memb}</td>`
+      : `<td class="${lc}"><button type="button" class="locsum-hide" data-loc="${esc(L.loc)}" aria-expanded="${!hid}" title="${hid ? (isEN ? 'Show details' : 'แสดงรายละเอียด') : (isEN ? 'Hide details' : 'ซ่อนรายละเอียด')}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="6 9 12 15 18 9"/></svg></button><span class="locsum-locname">${esc(L.loc)}</span>${memb}</td>`;
     if (hid) {
       /* folded: one line with the counts, the report status stays */
@@ -275,7 +276,7 @@ th{text-align:left;font-size:11.5px;font-weight:700;color:#1a1d27;padding:5px 8p
 td{vertical-align:top;padding:6px 8px;border-bottom:1px solid #e2e4ea;line-height:1.4;color:#3a3d4d;}
 tr{break-inside:avoid;page-break-inside:avoid;}
 tr.row-exceed td:first-child{box-shadow:inset 3px 0 0 #c41a1a;}
-.locsum-loc{font-weight:700;color:#1a1d27;white-space:nowrap;}
+.locsum-loc{font-weight:700;color:#1a1d27;max-width:60mm;overflow-wrap:break-word;}
 .locsum-yr{white-space:nowrap;}
 .locsum-memb{display:block;font-size:10.5px;font-weight:400;color:#6b7080;white-space:normal;}
 .locsum-n{color:#1a1d27;font-variant-numeric:tabular-nums;width:1%;}

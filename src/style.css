@@ -1114,9 +1114,11 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .locsum-legend{margin:8px 14px 10px;font-size:11.5px;color:var(--text3);}
 .locsum-table tr.row-exceed td:first-child{box-shadow:inset 3px 0 0 var(--red);}
 .locsum-loc{font-weight:700;color:var(--text);white-space:nowrap;}
-.locsum-table td.locsum-loc{font-size:24px;font-weight:800;line-height:1.15;letter-spacing:-.01em;}
+.locsum-table td.locsum-loc{font-size:24px;font-weight:800;line-height:1.15;letter-spacing:-.01em;white-space:normal;min-width:180px;max-width:300px;}
+/* long Project / Field names (e.g. "… for 1st Entry of Block G1/61") wrap and go a size down */
+.locsum-table td.locsum-loc.long{font-size:17px;line-height:1.3;}
 
-.locsum-locname{vertical-align:middle;white-space:nowrap;}
+.locsum-locname{vertical-align:middle;overflow-wrap:break-word;}
 .locsum-memb{display:block;font-size:11.5px;font-weight:400;color:var(--text3);letter-spacing:0;white-space:normal;max-width:260px;margin-top:2px;line-height:1.4;}
 .locsum-hide{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin:0 6px 0 -4px;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--white);color:var(--text2);cursor:pointer;vertical-align:middle;}
 .locsum-hide:hover{color:var(--blue);border-color:var(--blue);}
