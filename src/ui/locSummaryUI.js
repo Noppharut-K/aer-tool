@@ -242,6 +242,9 @@ tr.locrep-row td{background:#f7f8fa;}
 .locrep-para{font-size:12px;line-height:1.7;color:#1a1d27;}
 .locrep-para+.locrep-para{margin-top:4px;}
 .locrep-offs{display:flex;flex-wrap:wrap;gap:1px 12px;}
+.locrep-more{display:none;}
+.locrep-cnt{display:block;font-size:10.5px;font-weight:600;color:#3a3d4d;}
+.locrep-cnt .up{color:#c41a1a;} .locrep-cnt .dn{color:#0d7a52;}
 
 .locsum-sts{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;}
 .locsum-st{font-size:10.5px;background:#fdeaea;color:#c41a1a;border-radius:5px;padding:0 6px;white-space:nowrap;}

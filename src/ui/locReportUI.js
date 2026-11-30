@@ -71,9 +71,13 @@ function cfgOf(t, L, sm) {
   if (!R.cfg.has(L.loc)) R.cfg.set(L.loc, { secs: [newSec('ref', L, sm)], pdf: true });
   return R.cfg.get(L.loc);
 }
-const pksFor = (L, sec, sm) => sec.scope === 'ex' && L.exceeding.length
-  ? L.exceeding.map(e => e.pk)
-  : [...new Set(sm.filter(x => x.loc === L.loc).map(x => x.pk))].sort(natural);
+/** every parameter with data at this Location */
+const locPks = (L, sm) => [...new Set(sm.filter(x => x.loc === L.loc).map(x => x.pk))].sort(natural);
+/** the parameters a section covers: over a standard / all / the user's own pick */
+const pksFor = (L, sec, sm) => {
+  if (sec.scope === 'pick') { const have = new Set(locPks(L, sm)); return (sec.pks || []).filter(pk => have.has(pk)).sort(natural); }
+  return sec.scope === 'ex' && L.exceeding.length ? L.exceeding.map(e => e.pk) : locPks(L, sm);
+};
 const spanYears = (years, sec) => { const i = Math.max(0, years.indexOf(sec.start)); return years.slice(i, i + Math.max(2, sec.n)); };
 
 /** the picks expanded to stations: groups for the wording, refs for the maths */
@@ -144,6 +148,14 @@ const TX = isEN => ({
   scope: 'Parameter',
   sEx: isEN ? 'Only those over a standard' : 'เฉพาะที่เกินมาตรฐาน',
   sAll: isEN ? 'All' : 'ทั้งหมด',
+  sPick: isEN ? 'Choose…' : 'เลือกเอง…',
+  pkN: (n, m) => isEN ? `${n} of ${m} chosen` : `เลือก ${n} จาก ${m}`,
+  pkAll: isEN ? 'Select all' : 'เลือกทั้งหมด',
+  pkOver: isEN ? 'Only those over a standard' : 'เฉพาะที่เกิน',
+  pkNone: isEN ? 'Clear' : 'ล้าง',
+  pkQ: isEN ? 'Search parameter…' : 'ค้นหา parameter…',
+  pkEx: isEN ? 'over' : 'เกิน',
+  pkZero: isEN ? 'Choose at least one parameter.' : 'เลือก parameter อย่างน้อย 1 รายการ',
   pctRef: isEN ? 'Similar when within ±' : 'ถือว่าใกล้เคียงเมื่อต่างไม่เกิน ±',
   pctYr: isEN ? 'Unchanged when within ±' : 'ถือว่าใกล้เคียงเมื่อเปลี่ยนไม่เกิน ±',
   start: isEN ? 'Start year' : 'เริ่มปี',
@@ -165,6 +177,11 @@ const TX = isEN => ({
   pat: { dec: isEN ? 'falls along it' : 'ลดลงตามคอลัมน์', inc: isEN ? 'rises along it' : 'เพิ่มขึ้นตามคอลัมน์', flat: isEN ? 'similar' : 'ใกล้เคียงกัน', none: isEN ? 'no clear pattern' : 'ไม่มีรูปแบบชัดเจน', spread: isEN ? 'differs by group' : 'ต่างกันตามกลุ่ม' },
   mean: isEN ? ' (mean)' : ' (เฉลี่ย)',
   none: isEN ? 'none' : 'ไม่มี',
+  nHi: n => isEN ? `higher ${n}` : `สูงกว่า ${n}`,
+  nLo: n => isEN ? `lower ${n}` : `ต่ำกว่า ${n}`,
+  ofN: (n, m) => isEN ? `(${n} of ${m} stations)` : `(${n} จาก ${m} Station)`,
+  more: n => isEN ? `+ ${n} more` : `+ อีก ${n} Station`,
+  less: isEN ? '− Show fewer' : '− ย่อ',
 });
 const secTitle = (s, T) => s.kind === 'ref' ? T.kRef : s.kind === 'yr' ? T.kYr : T.kCol(s.col);
 
@@ -181,6 +198,7 @@ const paras = text => text.split('\n\n').map(p => `<div class="locrep-para">${es
 function secResult(t, L, sec, isEN, sm) {
   const T = TX(isEN);
   const pks = pksFor(L, sec, sm);
+  if (!pks.length) return { html: `<p class="locrep-err">${T.pkZero}</p>`, text: '' };
   if (sec.kind === 'ref') {
     const { groups, refs } = refGroups(sec, sm);
     if (!refs.length) return { html: `<p class="locrep-err">${T.pickRef}</p>`, text: '' };
@@ -191,8 +209,12 @@ function secResult(t, L, sec, isEN, sm) {
     const table = sec.basis === 'station'
       ? `<table class="locrep-out"><tr><th>Parameter</th><th>${T.thRef}${T.mean}</th><th>${T.thOff(sec.pct)}</th></tr>${res.rows.map(r => {
           const off = r.stations.filter(s => s.rel && s.rel.kind !== 'eq');
+          /* long lists fold to the first few, with a +/− button (kept open per parameter across redraws) */
+          const open = sec._open?.has(r.pk), FEW = 6, nHi = off.filter(s => s.rel.kind === 'hi').length, nLo = off.length - nHi;
+          const counts = `<span class="locrep-cnt">${[nHi ? `<span class="up">${T.nHi(nHi)}</span>` : '', nLo ? `<span class="dn">${T.nLo(nLo)}</span>` : ''].filter(Boolean).join(' · ')} ${T.ofN(off.length, r.stations.length)}</span>`;
+          const more = off.length > FEW ? `<button type="button" class="locrep-more" data-pk="${esc(r.pk)}" aria-expanded="${!!open}">${open ? T.less : T.more(off.length - FEW)}</button>` : '';
           return `<tr><td>${esc(r.pk)}</td><td>${r.b == null ? '—' : fmtVal(r.b) + (r.unit ? ' ' + esc(r.unit) : '')}</td><td>${off.length
-            ? `<div class="locrep-offs">${off.map(s => `<span class="${relCls(s.rel)}">${esc(s.st)} ${fmtVal(s.val)} · ${esc(relTxt(s.rel, isEN))}</span>`).join('')}</div>`
+            ? `${counts}<div class="locrep-offs${open ? ' open' : ''}">${off.map((s, j) => `<span class="${relCls(s.rel)}${j >= FEW ? ' x-more' : ''}">${esc(s.st)} ${fmtVal(s.val)} · ${esc(relTxt(s.rel, isEN))}</span>`).join('')}${more}</div>`
             : `<span class="eq">${T.none} (${r.stations.length} Station)</span>`}</td></tr>`; }).join('')}</table>`
       : `<table class="locrep-out"><tr><th>Parameter</th><th>${esc(T.thLoc(L.loc, sec.yr))}${T.mean}</th><th>${T.thRef}${T.mean}</th><th>${T.thRes}</th></tr>${res.rows.map(r =>
           `<tr><td>${esc(r.pk)}</td><td>${fmtVal(r.a)}${r.unit && r.a != null ? ' ' + esc(r.unit) : ''}</td><td>${fmtVal(r.b)}${r.unit && r.b != null ? ' ' + esc(r.unit) : ''}</td><td class="${relCls(r.rel)}">${esc(relTxt(r.rel, isEN))}</td></tr>`).join('')}</table>`;
@@ -243,7 +265,17 @@ function secHtml(t, L, sec, i, isEN, sm) {
   const sel = (k, opts) => `<select class="locrep-in" data-k="${k}">${opts}</select>`;
   const field = (label, ctl) => `<label class="locrep-f"><span>${label}</span>${ctl}</label>`;
   const pct = (label, k, max) => field(label, `<span class="locrep-pct"><input type="number" class="locrep-in" data-k="${k}" min="0" max="${max}" step="1" value="${sec[k]}"> %</span>`);
-  const scope = field(T.scope, sel('scope', opt('ex', T.sEx, sec.scope) + opt('all', T.sAll, sec.scope)));
+  /* Parameter: over a standard / all / choose — "choose" opens a checklist */
+  const all = locPks(L, sm), exSet = new Set(L.exceeding.map(e => e.pk));
+  const chosen = new Set(sec.scope === 'pick' ? sec.pks || [] : []);
+  const pickList = sec.scope !== 'pick' ? '' : `<details class="locrep-pk"><summary>${T.pkN(all.filter(pk => chosen.has(pk)).length, all.length)}</summary>
+      <div class="locrep-pkpop">
+        ${all.length > 8 ? `<input type="search" class="locrep-pkq" placeholder="${T.pkQ}" autocomplete="off">` : ''}
+        <div class="locrep-pkacts"><button type="button" data-pk="all">${T.pkAll}</button>${exSet.size ? `<button type="button" data-pk="ex">${T.pkOver}</button>` : ''}<button type="button" data-pk="none">${T.pkNone}</button></div>
+        <div class="locrep-pklist">${all.map(pk => `<label><input type="checkbox" class="locrep-pkcb" value="${esc(pk)}"${chosen.has(pk) ? ' checked' : ''}> <span>${esc(pk)}</span>${exSet.has(pk) ? ` <em>${T.pkEx}</em>` : ''}</label>`).join('')}</div>
+      </div></details>`;
+  /* a div, not a label: the checklist holds labels of its own */
+  const scope = `<div class="locrep-f"><span>${T.scope}</span><span class="locrep-scope">${sel('scope', opt('ex', T.sEx, sec.scope) + opt('all', T.sAll, sec.scope) + opt('pick', T.sPick, sec.scope)).replace('<select ', `<select aria-label="${T.scope}" `)}${pickList}</span></div>`;
   const r = secResult(t, L, sec, isEN, sm);
   let ctl;
   if (sec.kind === 'ref') {
@@ -463,7 +495,76 @@ export function wireRep(t, el, list, rerender) {
       sec[k] = Number.isFinite(v) && v >= 0 ? v : (k === 'thr' ? 10 : sec.kind === 'yr' ? 10 : 20);
     } else if (k === 'yr' || k === 'start' || k === 'n') sec[k] = inp.value === '' ? null : Number(inp.value);
     else if (k === 'refYr') sec.refYr = inp.value === 'same' || inp.value === 'all' ? inp.value : Number(inp.value);
-    else sec[k] = inp.value;
+    else if (k === 'scope') {
+      /* switching to "choose" starts from what the section covered so far */
+      if (inp.value === 'pick' && !sec.pks) sec.pks = pksFor(findL(box.dataset.loc), sec, stationMeans(projectRows(t)));
+      sec.scope = inp.value;
+      const si = inp.closest('.locrep-sec').dataset.s;
+      redraw(box);
+      if (sec.scope === 'pick') { const d = box.querySelector(`.locrep-sec[data-s="${si}"] .locrep-pk`); if (d) d.open = true; }
+      return;
+    } else sec[k] = inp.value;
     redraw(box);
   });
+
+  /* the Parameter checklist: tick / untick, select all / over a standard / clear —
+     the section redraws and the checklist stays open */
+  const keepOpen = (box, si, q) => {
+    const d = box.querySelector(`.locrep-sec[data-s="${si}"] .locrep-pk`);
+    if (!d) return;
+    d.open = true;
+    const qi = d.querySelector('.locrep-pkq');
+    if (qi && q) { qi.value = q; filterPk(qi); qi.focus(); }
+  };
+  const filterPk = qi => {
+    const s = qi.value.trim().toLowerCase();
+    qi.closest('.locrep-pkpop').querySelectorAll('.locrep-pklist label').forEach(l => { l.hidden = !!s && !l.textContent.toLowerCase().includes(s); });
+  };
+  el.addEventListener('change', e => {
+    const cb = e.target.closest('.locrep-pkcb');
+    const box = cb && cb.closest('.locrep');
+    if (!box) return;
+    const sec = secOf(box, cb);
+    if (!sec) return;
+    const set = new Set(sec.pks || []);
+    cb.checked ? set.add(cb.value) : set.delete(cb.value);
+    sec.pks = [...set];
+    const si = cb.closest('.locrep-sec').dataset.s, q = cb.closest('.locrep-pkpop').querySelector('.locrep-pkq')?.value || '';
+    redraw(box);
+    keepOpen(box, si, q);
+  });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('.locrep-pkacts [data-pk]');
+    const box = b && b.closest('.locrep');
+    if (!box) return;
+    const sec = secOf(box, b), L = findL(box.dataset.loc);
+    if (!sec || !L) return;
+    const pop = b.closest('.locrep-pkpop'), q = pop.querySelector('.locrep-pkq')?.value || '';
+    const shown = [...pop.querySelectorAll('.locrep-pklist label')].filter(l => !l.hidden).map(l => l.querySelector('input').value);
+    const set = new Set(sec.pks || []);
+    if (b.dataset.pk === 'all') shown.forEach(pk => set.add(pk));
+    else if (b.dataset.pk === 'none') shown.forEach(pk => set.delete(pk));
+    else { set.clear(); L.exceeding.forEach(x => set.add(x.pk)); }
+    sec.pks = [...set];
+    const si = b.closest('.locrep-sec').dataset.s;
+    redraw(box);
+    keepOpen(box, si, q);
+  });
+  el.addEventListener('input', e => { const qi = e.target.closest('.locrep-pkq'); if (qi) filterPk(qi); });
+  /* +/− on a long station list: no redraw, just flip the list (and remember it for this section) */
+  el.addEventListener('click', e => {
+    const b = e.target.closest('.locrep-more');
+    const box = b && b.closest('.locrep');
+    if (!box) return;
+    const sec = secOf(box, b);
+    if (!sec) return;
+    sec._open ??= new Set();
+    const pk = b.dataset.pk, open = !sec._open.has(pk);
+    open ? sec._open.add(pk) : sec._open.delete(pk);
+    const list = b.closest('.locrep-offs');
+    list.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', String(open));
+    b.textContent = open ? TX(LANG === 'en').less : TX(LANG === 'en').more(list.querySelectorAll('.x-more').length);
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.locrep-pk')) el.querySelectorAll('.locrep-pk[open]').forEach(d => { d.open = false; }); });
 }
