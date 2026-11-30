@@ -1,9 +1,9 @@
 /**
  * locReportUI.js — the report workspace of the Location summary card.
  * Each Location row has a "สรุป" button; it makes that Location the one
- * being summarised (row highlighted) and opens one workspace box under the
- * table, headed "กำลังสรุป · Location: X", so it is always clear what the
- * paragraphs are about. The workspace is a stack of sections the user adds
+ * being summarised and opens the workspace in a row right under it — row
+ * and workspace share one blue frame, headed "กำลังสรุป · Location: X", so
+ * it is always clear what the paragraphs are about. One Location at a time. The workspace is a stack of sections the user adds
  * with "+ เพิ่มการสรุป":
  *  - compare with reference / baseline stations picked from the data,
  *  - change across a span of years,
@@ -323,7 +323,7 @@ export function repButtonHtml(t, L, isEN) {
   return `<button type="button" class="btn locrep-open${on ? ' on' : ''}" data-loc="${esc(L.loc)}" aria-pressed="${on}">${on ? '✓ ' + T.on : T.open}</button>`;
 }
 
-/** the workspace box under the table (card), or '' when no Location is being summarised */
+/** the workspace box (goes in a row under the active Location), or '' when none is being summarised */
 export function workspaceHtml(t, list, isEN) {
   const R = rep(t);
   const L = list.find(x => x.loc === R.active);
@@ -362,7 +362,7 @@ export function wireRep(t, el, list, rerender) {
   const goTo = loc => {
     R.active = loc;
     R.rerender();
-    if (loc) requestAnimationFrame(() => el.querySelector('.locrep')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    if (loc) requestAnimationFrame(() => el.querySelector('tr.locrep-cur')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   el.addEventListener('click', e => {

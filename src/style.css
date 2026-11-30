@@ -1134,7 +1134,11 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .locsum-table tr.locrep-cur>td{background:var(--blue-l, #eaf0ff);}
 .locsum-table tr.locrep-cur>td:first-child{box-shadow:inset 4px 0 0 var(--blue);}
 /* the workspace: one box under the table for the Location being summarised */
-.locrep{margin:12px 14px 4px;border:2px solid var(--blue);border-radius:var(--rm);overflow:hidden;background:var(--white);scroll-margin-top:180px;}
+/* the workspace sits in a row right under its Location: row + workspace read as one frame */
+.locsum-table tr.locrep-row>td{background:var(--blue-l, #eaf0ff);box-shadow:inset 4px 0 0 var(--blue);padding:2px 12px 14px 16px!important;}
+.locrep{border:2px solid var(--blue);border-radius:var(--rm);overflow:hidden;background:var(--white);}
+.locsum-table tr.locrep-cur{scroll-margin-top:180px;}
+.locsum-table tr.locrep-cur>td{border-bottom:0;}
 .locrep-out th,.locrep-out td{text-align:left!important;}
 .locrep-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:var(--blue-l, #eaf0ff);border-bottom:1px solid var(--border);}
 .locrep-top>svg{width:22px;height:22px;color:var(--blue);flex:none;}

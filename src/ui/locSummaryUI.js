@@ -138,7 +138,7 @@ function tableHtml(list, isEN, full, t) {
       <td class="locsum-stdc">${stds}</td>
       <td class="locsum-exc-col">${ex}</td>
       ${full ? '' : `<td class="locrep-cell">${repButtonHtml(t, L, isEN)}</td>`}
-    </tr>${full ? repPrintHtml(t, L, isEN, 6) : ''}`;
+    </tr>${full ? repPrintHtml(t, L, isEN, 6) : activeLoc(t) === L.loc ? `<tr class="locrep-row"><td colspan="7">${workspaceHtml(t, list, isEN)}</td></tr>` : ''}`;
   }).join('');
   return `<table class="report-table locsum-table">
     <thead><tr><th>Location</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th>${full ? '' : `<th>${isEN ? 'Report' : 'รายงาน'}</th>`}</tr></thead>
@@ -176,7 +176,6 @@ export function renderLocSummary(t, rows) {
   el.innerHTML = `<div class="locsum${isFolded ? ' folded' : ''}">${head}
     <div class="locsum-body">${anyStd ? '' : `<p class="locsum-note">${T.noStd}</p>`}
       <div class="table-scroll">${tableHtml(list, isEN, false, t)}</div>
-      ${workspaceHtml(t, list, isEN)}
       ${anyStd ? `<p class="locsum-legend">${T.legend}</p>` : ''}
     </div></div>`;
 
