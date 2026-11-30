@@ -204,7 +204,7 @@ function newSec(kind, L, sm, col) {
     return { kind, refSel: refSel.length ? refSel : [{ loc: '', st: '' }], thr: 10, yr, refYr: 'same', basis: 'mean', scope, pct: 20 };
   }
   if (kind === 'yr') return { kind, start: years.length >= 3 ? years[years.length - 3] : years[0] ?? null, n: Math.min(3, years.length), scope, pct: 10 };
-  return { kind: 'col', col, yr, scope, pct: 20 };
+  return { kind: 'col', col, yr, scope, pct: 20, thr: 10 };
 }
 function cfgOf(t, L, sm) {
   const R = rep(t);
@@ -427,7 +427,10 @@ function secResult(t, L, sec, isEN, sm) {
   if (!stGroup.size) return { html: `<p class="locrep-err">${T.noCol}</p>`, text: '' };
   const res = compareByColumn(sm, L.loc, stGroup, { col: sec.col, yr: sec.yr, pks, pct: sec.pct });
   sec._numeric = res.numeric;
-  const text = columnParagraph(t, L.loc, { col: sec.col, yr: sec.yr }, res, isEN);
+  /* like every section: what went over a standard that year, under the same count rule */
+  if (sec.thr == null) sec.thr = 10;
+  const ex = exceedParagraph(sec.yr, exceedItems(t, L, sec.yr, pks), sec.thr, isEN);
+  const text = [columnParagraph(t, L.loc, { col: sec.col, yr: sec.yr }, res, isEN), ex].filter(Boolean).join('\n\n');
   const patCls = p => p === 'dec' ? 'dn' : p === 'inc' ? 'up' : 'eq';
   const table = `<table class="locrep-out"><tr><th>Parameter</th>${res.groups.map(g => `<th>${esc(g.label)} <span class="locrep-n">(${g.stations.size})</span></th>`).join('')}<th>${T.thPat}</th></tr>${res.rows.map(r =>
     `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${r.by.map(v => `<td>${fmtVal(v)}</td>`).join('')}<td class="${patCls(r.pattern)}">${r.pattern ? T.pat[r.pattern] : '—'}</td></tr>`).join('')}</table>`;
@@ -494,6 +497,7 @@ function secHtml(t, L, sec, i, isEN, sm) {
         ${field(T.year, sel('yr', years.map(y => opt(y, y, sec.yr)).join('')))}
         ${scope}
         ${pct(T.pctRef, 'pct', 500)}
+        ${pct(T.thr, 'thr', 100)}
         <span class="locrep-span">${sec._numeric == null ? '' : sec._numeric ? T.numHint : T.grpHint}</span>
       </div>`;
   }
