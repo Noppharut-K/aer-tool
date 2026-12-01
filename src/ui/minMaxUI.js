@@ -90,17 +90,25 @@ export function mmRowHtml(id, L, rows, isEN, colspan) {
   const pick = `<label class="locsum-mmyr">${isEN ? 'Year' : 'ปี'}
     <select class="locsum-mmyrsel" data-loc="${esc(g)}"><option value="all"${year === 'all' ? ' selected' : ''}>${isEN ? 'Every year (one line each)' : 'ทุกปี (แยกรายปี)'}</option>
     ${years.map(y => `<option value="${y}"${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`;
-  const td = c => {
+  /* Location card: one more column, the range over all its stations (that year) */
+  const total = LV(id) === 'loc';
+  const pooled = (Dy, pk) => {
+    const cs = D.subs.map(s => Dy.cell(pk, s)).filter(Boolean);
+    if (!cs.length) return null;
+    const n = cs.reduce((a, c) => a + c.n, 0);
+    return { n, min: Math.min(...cs.map(c => c.min)), max: Math.max(...cs.map(c => c.max)), over: cs.some(c => c.over), bdl: cs.flatMap(c => c.bdl) };
+  };
+  const td = (c, cls = '') => {
     const tip = !c ? '' : c.n ? `n = ${c.n}${c.bdl.length ? ` · ${isEN ? 'below MRL' : 'ต่ำกว่า MRL'} ${c.bdl.length}` : ''}` : (isEN ? 'below the MRL' : 'ต่ำกว่า MRL');
-    return `<td class="${c?.over ? 'over' : !c?.n && c ? 'bdl' : ''}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(cellText(c)) || '—'}</td>`;
+    return `<td class="${[cls, c?.over ? 'over' : !c?.n && c ? 'bdl' : ''].filter(Boolean).join(' ')}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(cellText(c)) || '—'}</td>`;
   };
   const lines = pk => {
     const ys = byYr.filter(([, Dy]) => Dy.pks.includes(pk));
-    return ys.map(([y, Dy], i) => `<tr${i === 0 && perYear ? ' class="locsum-mmfirst"' : ''}>${i === 0 ? `<th${ys.length > 1 ? ` rowspan="${ys.length}"` : ''}>${esc(pk)}</th>` : ''}${perYear ? `<td class="locsum-mmy">${y}</td>` : ''}<td class="locsum-mmu">${esc(D.unit[pk])}</td>${D.subs.map(s => td(Dy.cell(pk, s))).join('')}</tr>`).join('');
+    return ys.map(([y, Dy], i) => `<tr${i === 0 && perYear ? ' class="locsum-mmfirst"' : ''}>${i === 0 ? `<th${ys.length > 1 ? ` rowspan="${ys.length}"` : ''}>${esc(pk)}</th>` : ''}${perYear ? `<td class="locsum-mmy">${y}</td>` : ''}<td class="locsum-mmu">${esc(D.unit[pk])}</td>${total ? td(pooled(Dy, pk), 'locsum-mmall') : ''}${D.subs.map(s => td(Dy.cell(pk, s))).join('')}</tr>`).join('');
   };
   const body = !D.pks.length ? `<p class="locsum-sub">${isEN ? 'No readings.' : 'ไม่มีผลวัด'}</p>`
     : `<div class="table-scroll"><table class="locsum-mm">
-      <thead><tr><th>Parameter</th>${perYear ? `<th>${isEN ? 'Year' : 'ปี'}</th>` : ''}<th>${isEN ? 'Unit' : 'หน่วย'}</th>${D.subs.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead>
+      <thead><tr><th>Parameter</th>${perYear ? `<th>${isEN ? 'Year' : 'ปี'}</th>` : ''}<th>${isEN ? 'Unit' : 'หน่วย'}</th>${total ? `<th class="locsum-mmall">${isEN ? 'All stations' : 'ทุก Station'}</th>` : ''}${D.subs.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead>
       <tbody>${D.pks.map(lines).join('')}</tbody></table></div>`;
   return `<tr class="locsum-mmrow"><td colspan="${colspan}"><div class="locsum-mmbox">
     <div class="locsum-mmhd"><b>Min–Max · ${esc(g)}</b><span class="locsum-sub">${isEN ? `by ${sub} · red = a reading over a standard` : `แยกราย ${sub} · สีแดง = มีค่าที่เกินมาตรฐาน`}</span>${pick}</div>

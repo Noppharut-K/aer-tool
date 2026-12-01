@@ -1196,6 +1196,8 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .locsum-mm thead th{background:var(--bg);font-weight:700;text-align:center;}
 .locsum-mm tbody th{text-align:left;font-weight:700;background:var(--white);position:sticky;left:0;}
 .locsum-mm td.locsum-mmu{text-align:left;color:var(--text3);}
+.locsum-mm .locsum-mmall{font-weight:700;background:var(--blue-l);border-right:2px solid var(--border2);}
+.locsum-mm thead th.locsum-mmall{background:var(--blue-m);}
 .locsum-mm td.locsum-mmy{text-align:center;font-weight:600;color:var(--text2);}
 .locsum-mm tbody th[rowspan]{vertical-align:top;}
 .locsum-mm tr.locsum-mmfirst>*{border-top:2px solid var(--border2);}
