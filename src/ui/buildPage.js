@@ -4,6 +4,7 @@
 
 import { LANG } from '../utils/lang.js';
 import { TYPE_CFG } from '../core/standards.js';
+import { NO_TABLE } from './renders.js';
 
 const ICONS = {
   sea: `<path d="M2 12c1.5-2 3-2 4.5 0s3 2 4.5 0 3-2 4.5 0 3 2 4.5 0"/><path d="M2 17c1.5-2 3-2 4.5 0s3 2 4.5 0 3-2 4.5 0 3 2 4.5 0"/><path d="M2 7c1.5-2 3-2 4.5 0s3 2 4.5 0 3-2 4.5 0 3 2 4.5 0"/>`,
@@ -94,7 +95,10 @@ export function buildPage(t, el) {
       <div id="${t}-fieldsum"></div>
       <div id="${t}-locsum"></div>
 
-      <div class="toolbar" id="${t}-toolbar">
+      <!-- Sediment: the stats table and its toolbar are gone from view (the summary cards replace
+           them); the toolbar stays in the page, hidden, as it holds the MRL / outlier / replicate
+           settings the analysis and the data-quality box read. -->
+      <div class="toolbar" id="${t}-toolbar"${NO_TABLE.includes(t) ? ' style="display:none"' : ''}>
         <div class="field-picker">
           <button type="button" class="btn field-picker-btn" data-fp-toggle="${t}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>

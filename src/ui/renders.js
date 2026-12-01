@@ -7,7 +7,10 @@ import { LANG } from '../utils/lang.js';
 import { getState, getParamCols, getStandardsFor } from '../core/state.js';
 import { calcStat, computeOutlierStats, fmtVal, worstTierAmong } from '../core/analysis.js';
 import { wireSearch, wirePagination } from './tableControls.js';
-import { renderLocSummary } from './locSummaryUI.js';
+import { renderLocSummary, LOCSUM_TYPES } from './locSummaryUI.js';
+
+/** types whose Data Overview has no stats table (its summary cards take its place) */
+export const NO_TABLE = LOCSUM_TYPES;
 import { renderOverviewFilter, filteredRows } from './overviewFilter.js';
 
 function escHtml(s) {
@@ -32,8 +35,10 @@ export function renderDashboard(t) {
   if (!body || !tableCard) return;
 
   updateFieldSummary(t);
+  const noTable = NO_TABLE.includes(t);
 
   if (!state.analyzed || !state.rows.length) {
+    tableCard.style.display = ''; // the "no data yet" message lives here
     body.classList.add('is-empty');
     tableCard.innerHTML = `<div class="empty-state">
       <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/></svg></div>
@@ -58,6 +63,12 @@ export function renderDashboard(t) {
   const zThreshold = parseFloat(document.getElementById(`${t}-outlier`)?.value) || 0;
   const groups = buildGroups(rows, dims);
 
+  if (noTable) {
+    tableCard.style.display = 'none';
+    tableCard.innerHTML = '';
+    renderKPIs(t, groups, zThreshold, rows);
+    return;
+  }
   const searchEl = document.getElementById(`${t}-search`);
   wireSearch(searchEl, groups,
     (g, q) => g.pk.toLowerCase().includes(q) || dims.some(d => String(g.dims[d] ?? '').toLowerCase().includes(q)),
