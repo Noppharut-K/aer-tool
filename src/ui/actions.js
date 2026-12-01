@@ -7,6 +7,7 @@ import { getState, getStandards } from '../core/state.js';
 import { TYPE_CFG } from '../core/standards.js';
 import { LOCSUM_TYPES, locSummarySheets } from './locSummaryUI.js';
 import { repSheets } from './locReportUI.js';
+import { mmSheet } from './minMaxUI.js';
 import { filteredRows } from './overviewFilter.js';
 
 const CORE_HEADERS = ['Year', 'Project', 'Location', 'Station', 'N_UTM', 'E_UTM', 'Direction from platform'];
@@ -75,6 +76,14 @@ export function doExport(t) {
       ws4['!cols'] = S.detailCols.map(w => ({ wch: w }));
       ws4['!autofilter'] = { ref: ws4['!ref'] };
       window.XLSX.utils.book_append_sheet(wb, ws4, isEN ? 'Exceedances' : 'รายละเอียดที่เกินมาตรฐาน');
+    }
+    /* Min–Max per Project → Field, Field → Location, Location → Station, by year */
+    const MM = mmSheet(t, isEN, filteredRows(t));
+    if (MM.rows.length) {
+      const wsM = window.XLSX.utils.json_to_sheet(MM.rows);
+      wsM['!cols'] = MM.cols.map(w => ({ wch: w }));
+      wsM['!autofilter'] = { ref: wsM['!ref'] };
+      window.XLSX.utils.book_append_sheet(wb, wsM, 'Min-Max');
     }
     /* the report summaries written in the Location card (with the user's own edits) */
     /* Project, Field and Location cards, in that order */

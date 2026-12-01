@@ -744,7 +744,11 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
       if (!v) { box.querySelector('.locrep-adderr').textContent = TX(LANG === 'en').addErr; return; }
       const L = findL(box.dataset.loc);
       const sm = stationMeans(rowsOf(t));
-      cfg.secs.push(v === 'between' ? betweenSec(t, L, sm) : v.startsWith('col:') ? newSec('col', L, sm, v.slice(4)) : newSec(v, L, sm));
+      const ns = v === 'between' ? betweenSec(t, L, sm) : v.startsWith('col:') ? newSec('col', L, sm, v.slice(4)) : newSec(v, L, sm);
+      /* the new section starts with the parameters of the one before it (no re-ticking) */
+      const prev = cfg.secs[cfg.secs.length - 1];
+      if (prev?.scope) { ns.scope = prev.scope; if (prev.pks) ns.pks = [...prev.pks]; }
+      cfg.secs.push(ns);
       redraw(box);
       box.querySelector(`.locrep-sec[data-s="${cfg.secs.length - 1}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;

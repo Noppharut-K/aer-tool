@@ -14,6 +14,7 @@ import { TYPE_CFG } from '../core/standards.js';
 import { filterText, filteredBdl } from './overviewFilter.js';
 import { repButtonHtml, repPrintHtml, repStatusHtml, repDoneCount, repBannerHtml, repClearBtnHtml, repCopyAllBtnHtml, saveRep, hiddenLocs, workspaceHtml, activeLoc, wireRep,
   B, LV, NOUN, remapRows, fallbackGroups } from './locReportUI.js';
+import { mmButtonHtml, mmRowHtml, mmToggle, mmSetYear } from './minMaxUI.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* card id → the data it was opened for (folded unless it matches the data loaded now) */
@@ -25,6 +26,8 @@ export const LOCSUM_TYPES = ['sed'];
 
 /* Locations the user folded to one line (per tab, by name — saved with the summaries) */
 const hidden = t => hiddenLocs(t);
+/* the rows each card was last drawn from, for its Min–Max tables */
+const ROWS = {};
 const doneText = (n, m, isEN, noun = 'Location') => isEN ? `${n} of ${m} summarised` : `สรุปแล้ว ${n} จาก ${m} ${noun}`;
 /* the three cards: Project and Field (Area) above the Location one */
 const CARD_EL = { proj: 'projsum', field: 'fieldsum', loc: 'locsum' };
@@ -173,7 +176,7 @@ function tableHtml(list, isEN, full, id) {
       return `<tr class="${cls}">${locCell}
         <td class="locsum-yr">${esc(yearsText(L.years))}</td>
         <td colspan="4" class="locsum-fold">${L.stations.length} Station · ${L.params.length} Parameter${exTxt}</td>
-        <td class="locrep-cell">${repButtonHtml(id, L, isEN)}${repStatusHtml(id, L, isEN)}</td></tr>`;
+        <td class="locrep-cell">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}${repStatusHtml(id, L, isEN)}</td></tr>${mmRowHtml(id, L, ROWS[id], isEN, 7)}`;
     }
     return `<tr${cls ? ` class="${cls}"` : ''}>
       ${locCell}
@@ -182,8 +185,8 @@ function tableHtml(list, isEN, full, id) {
       <td class="locsum-n">${L.params.length}<div class="locsum-sub">${isEN ? `${L.withStd} with a standard` : `มีมาตรฐาน ${L.withStd}`}</div></td>
       <td class="locsum-stdc">${stds}</td>
       <td class="locsum-exc-col">${ex}</td>
-      ${full ? '' : `<td class="locrep-cell">${repButtonHtml(id, L, isEN)}${repStatusHtml(id, L, isEN)}</td>`}
-    </tr>${full ? repPrintHtml(id, L, isEN, 6) : ws ? `<tr class="locrep-row"><td colspan="7">${ws}</td></tr>` : ''}`;
+      ${full ? '' : `<td class="locrep-cell">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}${repStatusHtml(id, L, isEN)}</td>`}
+    </tr>${full ? repPrintHtml(id, L, isEN, 6) : mmRowHtml(id, L, ROWS[id], isEN, 7) + (ws ? `<tr class="locrep-row"><td colspan="7">${ws}</td></tr>` : '')}`;
   }).join('');
   return `<table class="report-table locsum-table">
     <thead><tr><th>${NOUN[lv]}</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th>${full ? '' : `<th>${isEN ? 'Report' : 'รายงาน'}</th>`}</tr></thead>
@@ -210,6 +213,7 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
   const nEx = list.filter(L => L.exceeding.length).length;
   const anyStd = list.some(L => L.withStd);
 
+  ROWS[id] = rows;
   const tbl = tableHtml(list, isEN, false, id); // first: it sets up an opened workspace, which the header counts
   const head = `<div class="locsum-hd">
       <button type="button" class="locsum-toggle" aria-expanded="${!isFolded}">
@@ -246,6 +250,8 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
   if (!el.dataset.hideWired) {
     el.dataset.hideWired = '1';
     el.addEventListener('click', e => {
+      const mm = e.target.closest('.locsum-mmbtn');
+      if (mm) { mmToggle(id, mm.dataset.loc); el._rerender?.(); return; }
       const b = e.target.closest('.locsum-hide');
       if (b) { const H = hidden(id); H.has(b.dataset.loc) ? H.delete(b.dataset.loc) : H.add(b.dataset.loc); el._rerender?.(); return; }
       /* "Summarise" on a folded Location opens it first (capture: runs before the workspace handler) */
@@ -255,6 +261,13 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
         e.stopPropagation(); el._rerender?.();
       }
     }, true);
+  }
+  if (!el.dataset.mmWired) {
+    el.dataset.mmWired = '1';
+    el.addEventListener('change', e => {
+      const s = e.target.closest('.locsum-mmyrsel');
+      if (s) { mmSetYear(id, s.dataset.loc, s.value); el._rerender?.(); }
+    });
   }
   el._rerender = () => renderLocSummary(t, rows, lvl);
   wireRep(id, el, list, () => renderLocSummary(t, rows, lvl), n => doneText(n, list.length, isEN, noun));
