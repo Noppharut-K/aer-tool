@@ -170,13 +170,15 @@ function tableHtml(list, isEN, full, id) {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="6 9 12 15 18 9"/></svg></button><span class="locsum-locname">${esc(L.loc)}</span>${memb}</td>`;
     if (hid) {
       /* folded: one line with the counts, the report status stays */
-      const exTxt = !L.withStd ? '' : L.exceeding.length
-        ? ` · <span class="chip chip-exceed">${isEN ? `${L.exceeding.length} exceeding` : `เกิน ${L.exceeding.length} parameter`}</span> <span class="locsum-sub">${esc(L.exceeding.map(e => e.pk).join(', '))}</span>`
-        : ` · <span class="chip chip-ok">${isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'}</span>`;
+      /* each fact its own item with room around it; which parameters exceeded on a line below */
+      const chip = !L.withStd ? '' : L.exceeding.length
+        ? `<span class="chip chip-exceed">${isEN ? `${L.exceeding.length} exceeding` : `เกิน ${L.exceeding.length} parameter`}</span>`
+        : `<span class="chip chip-ok">${isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'}</span>`;
+      const exList = L.withStd && L.exceeding.length ? `<div class="locsum-foldex">${esc(L.exceeding.map(e => e.pk).join(', '))}</div>` : '';
       return `<tr class="${cls}">${locCell}
         <td class="locsum-yr">${esc(yearsText(L.years))}</td>
-        <td colspan="4" class="locsum-fold">${L.stations.length} Station · ${L.params.length} Parameter${exTxt}</td>
-        <td class="locrep-cell">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}${repStatusHtml(id, L, isEN)}</td></tr>${mmRowHtml(id, L, ROWS[id], isEN, 7)}`;
+        <td colspan="4" class="locsum-fold"><div class="locsum-foldline"><span>${L.stations.length} Station</span><span>${L.params.length} Parameter</span>${chip}</div>${exList}</td>
+        <td class="locrep-cell"><div class="locsum-btns">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}</div>${repStatusHtml(id, L, isEN)}</td></tr>${mmRowHtml(id, L, ROWS[id], isEN, 7)}`;
     }
     return `<tr${cls ? ` class="${cls}"` : ''}>
       ${locCell}
@@ -185,7 +187,7 @@ function tableHtml(list, isEN, full, id) {
       <td class="locsum-n">${L.params.length}<div class="locsum-sub">${isEN ? `${L.withStd} with a standard` : `มีมาตรฐาน ${L.withStd}`}</div></td>
       <td class="locsum-stdc">${stds}</td>
       <td class="locsum-exc-col">${ex}</td>
-      ${full ? '' : `<td class="locrep-cell">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}${repStatusHtml(id, L, isEN)}</td>`}
+      ${full ? '' : `<td class="locrep-cell"><div class="locsum-btns">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}</div>${repStatusHtml(id, L, isEN)}</td>`}
     </tr>${full ? repPrintHtml(id, L, isEN, 6) : mmRowHtml(id, L, ROWS[id], isEN, 7) + (ws ? `<tr class="locrep-row"><td colspan="7">${ws}</td></tr>` : '')}`;
   }).join('');
   return `<table class="report-table locsum-table">

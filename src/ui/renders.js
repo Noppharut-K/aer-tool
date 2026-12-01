@@ -8,10 +8,10 @@ import { getState, getParamCols, getStandardsFor } from '../core/state.js';
 import { calcStat, computeOutlierStats, fmtVal, worstTierAmong } from '../core/analysis.js';
 import { wireSearch, wirePagination } from './tableControls.js';
 import { renderLocSummary, LOCSUM_TYPES } from './locSummaryUI.js';
+import { renderOverviewFilter, filteredRows } from './overviewFilter.js';
 
 /** types whose Data Overview has no stats table (its summary cards take its place) */
 export const NO_TABLE = LOCSUM_TYPES;
-import { renderOverviewFilter, filteredRows } from './overviewFilter.js';
 
 function escHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -66,7 +66,9 @@ export function renderDashboard(t) {
   if (noTable) {
     tableCard.style.display = 'none';
     tableCard.innerHTML = '';
-    renderKPIs(t, groups, zThreshold, rows);
+    /* no table to match: Exceeding / Passing count parameters (as their labels say),
+       outliers are still found within each year + Location */
+    renderKPIs(t, buildGroups(rows, []), zThreshold, rows, groups);
     return;
   }
   const searchEl = document.getElementById(`${t}-search`);
@@ -93,7 +95,7 @@ function updateFieldSummary(t) {
     always exactly the sum of what's visible in the table (e.g. grouping
     by Station turns "Exceeding" into a count of exceeding Parameter+
     Station combinations, matching the breakdown the user is looking at). */
-function renderKPIs(t, groups, zThreshold, rows = getState(t).rows) {
+function renderKPIs(t, groups, zThreshold, rows = getState(t).rows, outlierGroups = groups) {
   const isEN = LANG === 'en';
 
   const stations = new Set(rows.map(r => r.st)).size;
@@ -105,10 +107,10 @@ function renderKPIs(t, groups, zThreshold, rows = getState(t).rows) {
     if (!hasStd) notSet++;
     else if (hasExceed) exceeding++;
     else passing++;
-    if (zThreshold > 0) {
-      const { isOutlier } = computeOutlierStats(g.vals, zThreshold);
-      outlierCount += g.vals.filter(isOutlier).length;
-    }
+  });
+  if (zThreshold > 0) outlierGroups.forEach(g => {
+    const { isOutlier } = computeOutlierStats(g.vals, zThreshold);
+    outlierCount += g.vals.filter(isOutlier).length;
   });
 
   const cards = [

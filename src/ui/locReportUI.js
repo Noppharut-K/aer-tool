@@ -136,7 +136,8 @@ function load(t, R) {
   });
   (data.shown || []).forEach(loc => { if (stOf.has(String(loc))) R.shown.add(String(loc)); });
   const n = [...R.cfg.values()].filter(c => c.secs.length).length;
-  if (n || R.shown.size) R.banner = { n, at: data.at };
+  /* only saved summaries are worth asking about; rows left open just come back open */
+  if (n) R.banner = { n, at: data.at };
   R.last = bodyOf(R);
 }
 

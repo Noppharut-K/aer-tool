@@ -1127,6 +1127,8 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .locsum-table tr.locsum-hid>td{vertical-align:middle;padding-top:6px;padding-bottom:6px;}
 .locsum-table tr.locsum-hid td.locsum-loc{font-size:18px;}
 .locsum-fold{color:var(--text2);}
+.locsum-foldline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;}
+.locsum-foldex{margin-top:8px;font-size:12.5px;color:var(--text3);}
 .locsum-hideall{font-size:12px;padding:4px 10px;margin-left:auto;}
 .locsum-hideall + .locsum-pdf{margin-left:0;}
 .locrep-status{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;min-width:140px;max-width:220px;white-space:normal;}
@@ -1177,7 +1179,9 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .locrep-cell{width:1%;white-space:nowrap;}
 .locrep-open{font-size:12px;padding:4px 10px;}
 .locrep-open.on{border-color:var(--blue);color:var(--blue);}
-.locsum-mmbtn{font-size:12px;padding:4px 10px;margin-left:6px;}
+/* สรุป + Min–Max: side by side when there is room, else stacked — centred, with a gap either way */
+.locsum-btns{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;}
+.locsum-mmbtn{font-size:12px;padding:4px 10px;}
 .locsum-mmbtn.on{border-color:var(--navy);color:var(--navy);background:var(--navy-l);}
 /* Min–Max table under a card row (minMaxUI.js) */
 .locsum-table tr.locsum-mmrow>td{background:var(--navy-l);box-shadow:inset 4px 0 0 var(--navy);padding:4px 12px 12px 16px!important;}
@@ -1192,6 +1196,9 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .locsum-mm thead th{background:var(--bg);font-weight:700;text-align:center;}
 .locsum-mm tbody th{text-align:left;font-weight:700;background:var(--white);position:sticky;left:0;}
 .locsum-mm td.locsum-mmu{text-align:left;color:var(--text3);}
+.locsum-mm td.locsum-mmy{text-align:center;font-weight:600;color:var(--text2);}
+.locsum-mm tbody th[rowspan]{vertical-align:top;}
+.locsum-mm tr.locsum-mmfirst>*{border-top:2px solid var(--border2);}
 .locsum-mm td.over{color:var(--red);font-weight:700;background:var(--red-l);}
 .locsum-mm td.bdl{color:var(--text4);font-style:italic;}
 .locsum-table tr.locrep-cur>td{background:var(--blue-l, #eaf0ff);}
