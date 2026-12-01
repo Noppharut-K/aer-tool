@@ -75,29 +75,33 @@ export const NOUN = { loc: 'Location', field: 'Field', proj: 'Project' };
 /* the unit one level down: a Field is compared Location by Location, a Project Field by Field */
 const SUB = { field: { k: 'loc0', name: 'Location' }, proj: { k: 'area', name: 'Field' } };
 
-/* per card id: { active: loc | null, cfg: Map(loc → { secs: [...], pdf }), hidden: Set(loc),
+/* per card id: { active: loc | null, cfg: Map(loc → { secs: [...], pdf }), shown: Set(loc) (rows start folded),
    list, raw, sig, banner: { n, at } | null, last (saved JSON), rerender } */
 const REP = {};
 const rep = t => {
-  const R = (REP[t] ??= { active: null, cfg: new Map(), hidden: new Set(), list: [], raw: null, sig: null, banner: null, last: '' });
+  const R = (REP[t] ??= { active: null, cfg: new Map(), shown: new Set(), list: [], raw: null, sig: null, banner: null, last: '' });
   /* a new file: start from what was saved for it, else from nothing. A re-run of
      the same file (e.g. a new MRL choice) keeps the workspace and its picks. */
   const st = getState(B(t));
   if (R.raw !== st.raw && st.rows.length) {
-    R.raw = st.raw; R.active = null; R.cfg.clear(); R.hidden.clear(); R.banner = null;
+    R.raw = st.raw; R.active = null; R.cfg.clear(); R.shown.clear(); R.banner = null;
     R.sig = t + '-' + hash([...new Set(remapRows(t, st.rows).map(r => String(r.loc)))].sort(natural).join('|'));
     load(t, R);
   }
   return R;
 };
 export const activeLoc = t => rep(t).active;
-/** Locations folded to one line in the card (kept with the summaries) */
-export const hiddenLocs = t => rep(t).hidden;
+/** Locations folded to one line in the card (kept with the summaries). Every row starts
+    folded; only the ones the user opened are kept (as `shown`), so this is a view of that. */
+export const hiddenLocs = t => {
+  const S = rep(t).shown;
+  return { has: loc => !S.has(loc), add: loc => S.delete(loc), delete: loc => { const was = !S.has(loc); S.add(loc); return was; } };
+};
 
 /* ── saved in this browser ─────────────────────────────── */
 const STORE = 'aer-locrep-', KEEP_FILES = 20;
 const hash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-const bodyOf = R => JSON.stringify({ cfg: [...R.cfg].map(([loc, c]) => [loc, { secs: c.secs, pdf: c.pdf }]), hidden: [...R.hidden] },
+const bodyOf = R => JSON.stringify({ cfg: [...R.cfg].map(([loc, c]) => [loc, { secs: c.secs, pdf: c.pdf }]), shown: [...R.shown] },
   (k, v) => k.startsWith('_') ? undefined : v); // _open / _numeric are view state
 
 function load(t, R) {
@@ -130,9 +134,9 @@ function load(t, R) {
     });
     R.cfg.set(loc, { secs, pdf: c.pdf !== false });
   });
-  (data.hidden || []).forEach(loc => { if (stOf.has(String(loc))) R.hidden.add(loc); });
+  (data.shown || []).forEach(loc => { if (stOf.has(String(loc))) R.shown.add(String(loc)); });
   const n = [...R.cfg.values()].filter(c => c.secs.length).length;
-  if (n || R.hidden.size) R.banner = { n, at: data.at };
+  if (n || R.shown.size) R.banner = { n, at: data.at };
   R.last = bodyOf(R);
 }
 
@@ -144,7 +148,7 @@ export function saveRep(t) {
   if (body === R.last) return;
   R.last = body;
   try {
-    if (!R.cfg.size && !R.hidden.size) { localStorage.removeItem(STORE + R.sig); return; }
+    if (!R.cfg.size && !R.shown.size) { localStorage.removeItem(STORE + R.sig); return; }
     localStorage.setItem(STORE + R.sig, JSON.stringify({ at: Date.now(), ...JSON.parse(body) }));
     /* keep the newest few files only */
     const saved = [];
@@ -158,7 +162,7 @@ export function saveRep(t) {
 
 function clearAll(t) {
   const R = rep(t);
-  R.cfg.clear(); R.hidden.clear(); R.active = null; R.banner = null;
+  R.cfg.clear(); R.shown.clear(); R.active = null; R.banner = null;
   saveRep(t);
 }
 
@@ -220,7 +224,7 @@ export function repSheets(t, isEN) {
 /** the clear-all button for the card header ('' when there is nothing to clear) */
 export function repClearBtnHtml(t, isEN) {
   const R = rep(t);
-  if (!R.cfg.size && !R.hidden.size) return '';
+  if (!R.cfg.size && !R.shown.size) return '';
   return `<button type="button" class="btn locrep-clearall">${TX(isEN).clearAll}</button>`;
 }
 
