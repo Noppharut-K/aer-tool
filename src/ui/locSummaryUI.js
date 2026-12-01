@@ -2,7 +2,8 @@
  * locSummaryUI.js — Data Overview card "Location summary" (Sediment): one
  * row per Location with its years, stations, parameters, the standards set
  * for them, and what exceeded where. Data from getLocationOverview
- * (core/report.js). The card can be folded; that choice is kept per browser.
+ * (core/report.js). The card starts folded for each file; opening it lasts until
+ * another file is loaded (or the page is reloaded).
  */
 
 import { LANG } from '../utils/lang.js';
@@ -15,8 +16,10 @@ import { repButtonHtml, repPrintHtml, repStatusHtml, repDoneCount, repBannerHtml
   B, LV, NOUN, remapRows, fallbackGroups } from './locReportUI.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FOLD_KEY = t => 'aer-locsum-fold-' + t;
-const folded = t => { try { return localStorage.getItem(FOLD_KEY(t)) === '1'; } catch (e) { return false; } };
+/* card id → the data it was opened for (folded unless it matches the data loaded now) */
+const OPENED = {};
+const folded = id => OPENED[id] == null || OPENED[id] !== getState(B(id)).raw;
+const setFolded = (id, f) => { OPENED[id] = f ? null : getState(B(id)).raw; };
 
 export const LOCSUM_TYPES = ['sed'];
 
@@ -228,7 +231,7 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
 
   el.querySelector('.locsum-toggle').addEventListener('click', () => {
     const nowFolded = !el.querySelector('.locsum').classList.contains('folded');
-    try { localStorage.setItem(FOLD_KEY(id), nowFolded ? '1' : '0'); } catch (e) { /* private mode */ }
+    setFolded(id, nowFolded);
     el.querySelector('.locsum').classList.toggle('folded', nowFolded);
     el.querySelector('.locsum-toggle').setAttribute('aria-expanded', String(!nowFolded));
   });
@@ -236,6 +239,7 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
   el.querySelector('.locsum-hideall').addEventListener('click', () => {
     const H = hidden(id), all = list.every(L => H.has(String(L.loc)));
     list.forEach(L => all ? H.delete(String(L.loc)) : H.add(String(L.loc)));
+    if (all) setFolded(id, false); // "Show all" on a folded card opens the card too
     renderLocSummary(t, rows, lvl);
   });
   /* hide / show one Location (wired once; the card is redrawn) */
