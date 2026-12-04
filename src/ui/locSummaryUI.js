@@ -23,7 +23,7 @@ const OPENED = {};
 const folded = id => OPENED[id] == null || OPENED[id] !== getState(B(id)).raw;
 const setFolded = (id, f) => { OPENED[id] = f ? null : getState(B(id)).raw; };
 
-export const LOCSUM_TYPES = ['sed'];
+export const LOCSUM_TYPES = ['sed', 'sea'];
 
 /* Locations the user folded to one line (per tab, by name — saved with the summaries) */
 const hidden = t => hiddenLocs(t);

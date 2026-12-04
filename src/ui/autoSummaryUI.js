@@ -22,6 +22,12 @@ const UNIT = { loc: { th: 'สถานี', en: 'station' }, field: { th: 'Loca
 const ownSt = r => r.loc0 != null && String(r.st).startsWith(String(r.loc0) + ' · ') ? String(r.st).slice(String(r.loc0).length + 3) : String(r.st);
 
 const yearsText = ys => !ys.length ? '—' : ys.length === 1 ? String(ys[0]) : ys.length === ys[ys.length - 1] - ys[0] + 1 ? ys[0] + '–' + ys[ys.length - 1] : ys.join(', ');
+/** years with runs of 3+ in a row written as ranges: [2019, 2020, 2021, 2022, 2024] → ["2019–2022", "2024"] */
+const yearRuns = ys => { const out = []; let i = 0;
+  while (i < ys.length) { let j = i; while (j + 1 < ys.length && ys[j + 1] === ys[j] + 1) j++;
+    if (j - i >= 2) out.push(ys[i] + '–' + ys[j]); else for (let k = i; k <= j; k++) out.push(String(ys[k]));
+    i = j + 1; }
+  return out; };
 /** "A, B และ C" / "A, B and C" */
 const andList = (xs, isEN) => xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + (isEN ? ' and ' : ' และ ') + xs[xs.length - 1];
 /** names, cut after `max` with "and k more" */
@@ -65,8 +71,10 @@ function build(id, L, rows, isEN) {
     head = isEN ? 'Every parameter with a standard stayed within it in every year.' : 'ทุก parameter ที่มีเกณฑ์อยู่ในเกณฑ์มาตรฐานทุกปี';
   } else {
     const pks = L.exceeding.map(e => e.pk);
-    head = isEN ? `${pks.length} parameter${pks.length > 1 ? 's' : ''} went over a standard: ${andList(pks, isEN)}.`
-      : `พบ ${pks.length} parameter เกินเกณฑ์มาตรฐาน ได้แก่ ${andList(pks, isEN)}`;
+    /* a minimum standard (e.g. DO) is failed by going under it, so "over" alone would be wrong */
+    const anyMin = L.exceeding.some(e => e.stds?.[0]?.direction === 'min');
+    head = isEN ? `${pks.length} parameter${pks.length > 1 ? 's' : ''} ${anyMin ? 'did not meet' : 'went over'} a standard: ${andList(pks, isEN)}.`
+      : `พบ ${pks.length} parameter ${anyMin ? 'ไม่เป็นไปตาม' : 'เกิน'}เกณฑ์มาตรฐาน ได้แก่ ${andList(pks, isEN)}`;
     const lines = L.exceeding.map(e => {
       const mine = G.filter(r => r.pk === e.pk && typeof r.val === 'number');
       const over = mine.filter(r => r.sc_status === 'exceed');
@@ -82,13 +90,13 @@ function build(id, L, rows, isEN) {
           ? (isEN ? `at ${andList(where, isEN)} (${n} of ${m} ${U}s)` : `ที่ ${andList(where, isEN)} (${n} จาก ${m} ${U})`)
           : (isEN ? `at ${n} of ${m} ${U}s` : `ที่ ${n} จาก ${m} ${U}`);
       /* when: every year it was measured, or which years */
+      const lowIsBad = e.stds?.[0]?.direction === 'min';
       const measuredYrs = [...new Set(mine.map(r => r.yr).filter(y => y != null))].sort((a, b) => a - b);
       const overYrs = [...new Set(over.map(r => r.yr).filter(y => y != null))].sort((a, b) => a - b);
       const whenTxt = !overYrs.length ? '' : overYrs.length === measuredYrs.length && measuredYrs.length > 1
         ? (isEN ? 'in every year' : 'พบทุกปี')
-        : (isEN ? `in ${andList(overYrs.map(String), isEN)}` : `พบปี ${andList(overYrs.map(String), isEN)}`);
+        : (isEN ? `in ${andList(yearRuns(overYrs), isEN)}` : `พบปี ${andList(yearRuns(overYrs), isEN)}`);
       /* the worst reading and the standard it went over */
-      const lowIsBad = e.stds?.[0]?.direction === 'min';
       const worst = over.reduce((a, r) => !a || (lowIsBad ? r.val < a.val : r.val > a.val) ? r : a, null);
       let worstTxt = '';
       if (worst) {
@@ -100,9 +108,9 @@ function build(id, L, rows, isEN) {
           ? `${lowIsBad ? 'lowest' : 'highest'} ${fmtVal(worst.val)}${unit} at ${at}${worst.yr != null ? ' in ' + worst.yr : ''}${std ? ` (${shortStd(std)} ${limitText(std, isEN)})` : ''}`
           : `ค่า${lowIsBad ? 'ต่ำ' : 'สูง'}สุด ${fmtVal(worst.val)}${unit} ที่ ${at}${worst.yr != null ? ' ปี ' + worst.yr : ''}${std ? ` (เกณฑ์ ${shortStd(std)} ${limitText(std, isEN)})` : ''}`;
       }
-      const text = isEN ? `${e.pk}: over ${whereTxt}${whenTxt ? ', ' + whenTxt : ''}${worstTxt ? '; ' + worstTxt : ''}.`
+      const text = isEN ? `${e.pk}: ${lowIsBad ? 'below' : 'over'} ${whereTxt}${whenTxt ? ', ' + whenTxt : ''}${worstTxt ? '; ' + worstTxt : ''}.`
         /* one bracket, not two side by side: "(3 จาก 8 สถานี, พบทุกปี)" */
-        : `${e.pk} เกินเกณฑ์${!whenTxt ? whereTxt : whereTxt.endsWith(')') ? `${whereTxt.slice(0, -1)}, ${whenTxt})` : `${whereTxt} (${whenTxt})`}${worstTxt ? ' ' + worstTxt : ''}`;
+        : `${e.pk} ${lowIsBad ? 'ต่ำกว่า' : 'เกิน'}เกณฑ์${!whenTxt ? whereTxt : whereTxt.endsWith(')') ? `${whereTxt.slice(0, -1)}, ${whenTxt})` : `${whereTxt} (${whenTxt})`}${worstTxt ? ' ' + worstTxt : ''}`;
       return { n, m, text };
     });
     lines.sort((a, b) => b.n / b.m - a.n / a.m || b.n - a.n).forEach(x => items.push(x.text));

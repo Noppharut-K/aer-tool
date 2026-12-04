@@ -11,7 +11,7 @@ import { LANG } from '../utils/lang.js';
 import { getState } from '../core/state.js';
 import { isViewHidden } from './buildPage.js';
 
-export const OVF_TYPES = ['sed'];
+export const OVF_TYPES = ['sed', 'sea'];
 
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 /* rows with no Project read '—' (e.g. reference stations) */
