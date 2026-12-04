@@ -126,6 +126,18 @@ function restTxt(rest, nOther, isEN, what, thr = 10, U = ST) {
   return isEN ? `; the other ${rest.length} are ${what}` : ` ส่วนอีก ${rest.length} ${U.th}${U.sp}${what}`;
 }
 
+/* the words for failing a standard, by its direction: a maximum is gone over ("เกินเกณฑ์"),
+   a minimum such as DO is fallen under ("ต่ำกว่าเกณฑ์"), a range such as pH is left ("ไม่อยู่ในเกณฑ์").
+   it.dir: 'max' (default) | 'min' | 'both' */
+const VERB = {
+  max: { th: 'เกินเกณฑ์', thS: 'เกิน', thOk: 'ไม่เกินเกณฑ์', en: 'exceeds', enS: 'over' },
+  min: { th: 'ต่ำกว่าเกณฑ์', thS: 'ต่ำกว่า', thOk: 'ไม่ต่ำกว่าเกณฑ์', en: 'is below the standard', enS: 'under' },
+  both: { th: 'ไม่อยู่ในเกณฑ์', thS: 'นอกเกณฑ์', thOk: 'อยู่ในเกณฑ์', en: 'is outside the standard', enS: 'outside' },
+};
+const vb = it => VERB[it?.dir] || VERB.max;
+/** "within" for a list of parameters: "ไม่เกินเกณฑ์" when all are maximums, else the neutral "อยู่ในเกณฑ์" */
+const okAll = (its, isEN) => isEN ? 'within the standard' : its.every(it => vb(it) === VERB.max) ? 'ไม่เกินเกณฑ์' : 'อยู่ในเกณฑ์';
+
 /**
  * Exceedances in one year, same rule as the station comparison: a few
  * stations are named; past `thr` % they are counted (by standard) and the
@@ -135,22 +147,23 @@ function restTxt(rest, nOther, isEN, what, thr = 10, U = ST) {
 export function exceedParagraph(yr, items, thr, isEN) {
   if (!items.length) return '';
   const head = isEN ? `Against the standards in ${yr}: ` : `เมื่อเทียบกับเกณฑ์มาตรฐาน ปี ${yr} พบว่า `;
-  const parts = [], clean = [];
+  const parts = [], clean = [], cleanIt = [];
   items.forEach(it => {
-    if (!it.ex.length) { clean.push(it.pk); return; }
+    const V = vb(it);
+    if (!it.ex.length) { clean.push(it.pk); cleanIt.push(it); return; }
     const tiers = it.byStd.map(b => `${b.name} ${b.n}`).join(', ');
     if (it.ex.length / it.m * 100 <= thr) {
       parts.push(isEN
-        ? `${it.pk} exceeds at ${list(it.ex.map(s => `${s.st} (${u(s.val, it.unit)}, over ${s.tier})`), isEN)}`
-        : `${it.pk} เกินเกณฑ์ที่สถานี ${list(it.ex.map(s => `${s.st} (${u(s.val, it.unit)}, เกิน ${s.tier})`), isEN)}`);
+        ? `${it.pk} ${V.en} at ${list(it.ex.map(s => `${s.st} (${u(s.val, it.unit)}, ${V.enS} ${s.tier})`), isEN)}`
+        : `${it.pk} ${V.th}ที่สถานี ${list(it.ex.map(s => `${s.st} (${u(s.val, it.unit)}, ${V.thS} ${s.tier})`), isEN)}`);
       return;
     }
     parts.push(isEN
-      ? `${it.pk} exceeds at ${who(it.ex.length, it.m, isEN)} (${tiers})${restTxt(it.ok, it.ex.length, isEN, 'within the standard', thr)}`
+      ? `${it.pk} ${V.en} at ${who(it.ex.length, it.m, isEN)} (${tiers})${restTxt(it.ok, it.ex.length, isEN, 'within the standard', thr)}`
       : (() => { const k = who(it.ex.length, it.m, false), w = whoTh(it.ex.length, it.m, k);
-          return `${it.pk} เกินเกณฑ์${k === 'most' ? 'ใน' : k === 'all' ? '' : ' '}${w} (${tiers})${restTxt(it.ok, it.ex.length, isEN, 'ไม่เกินเกณฑ์', thr)}`; })());
+          return `${it.pk} ${V.th}${k === 'most' ? 'ใน' : k === 'all' ? '' : ' '}${w} (${tiers})${restTxt(it.ok, it.ex.length, isEN, V.thOk, thr)}`; })());
   });
-  if (clean.length) parts.push(isEN ? `${list(clean, isEN)} ${clean.length > 1 ? 'are' : 'is'} within the standard at every station` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ไม่เกินเกณฑ์ทุกสถานี`);
+  if (clean.length) parts.push(isEN ? `${list(clean, isEN)} ${clean.length > 1 ? 'are' : 'is'} within the standard at every station` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ${okAll(cleanIt, isEN)}ทุกสถานี`);
   return head + parts.join(isEN ? '; ' : ' ') + (isEN ? '.' : '');
 }
 
@@ -162,7 +175,7 @@ export function exceedByGroup(groups, items) {
       const sts = [...g.stations].map(String).filter(st => have.has(st));
       return { label: g.label, n: sts.filter(st => ex.has(st)).length, m: sts.length, ex: it.ex.filter(x => g.stations.has(x.st) || g.stations.has(String(x.st))) };
     }).filter(p => p.m);
-    return { pk: it.pk, unit: it.unit, per };
+    return { pk: it.pk, unit: it.unit, dir: it.dir, per };
   });
 }
 
@@ -184,34 +197,35 @@ export function columnExceedParagraph(yr, col, byGroup, thr, isEN, plain = false
   const cnt = p => p.n === p.m ? (isEN ? `every station (${p.m})` : `ทุกสถานี (${p.m} สถานี)`)
     : p.n > p.m / 2 ? (isEN ? `most stations (${p.n} of ${p.m})` : `สถานีส่วนใหญ่ (${p.n} จาก ${p.m} สถานี)`)
     : (isEN ? `${p.n} of ${p.m} stations` : `${p.n} จาก ${p.m} สถานี`);
-  const parts = [], clean = [];
+  const parts = [], clean = [], cleanIt = [];
   items.forEach(it => {
+    const V = vb(it);
     const hit = it.per.filter(p => p.n), none = it.per.filter(p => !p.n);
-    if (!hit.length) { clean.push(it.pk); return; }
+    if (!hit.length) { clean.push(it.pk); cleanIt.push(it); return; }
     /* same rule as Baseline, over the whole Location: up to thr % of its stations → name them (with their group) */
     const nAll = hit.reduce((a, p) => a + p.n, 0), mAll = it.per.reduce((a, p) => a + p.m, 0);
     /* names = 'station' (Location card), 'group' (a Field: name the Locations with their counts)
        or 'none' (a Project: counts per Field only) */
     if (names === 'group' && nAll / mAll * 100 <= thr) {
       const named = hit.map(p => `${g(p.label)} (${isEN ? `${p.n} of ${p.m} stations` : `${p.n} จาก ${p.m} สถานี`})`);
-      parts.push(isEN ? `${it.pk} exceeds at ${list(named, isEN)}` : `${it.pk} เกินเกณฑ์ที่ ${list(named, isEN)}`);
+      parts.push(isEN ? `${it.pk} ${V.en} at ${list(named, isEN)}` : `${it.pk} ${V.th}ที่ ${list(named, isEN)}`);
       return;
     }
     if (names === 'station' && nAll / mAll * 100 <= thr) {
-      const named = hit.flatMap(p => p.ex.map(x => isEN ? `${x.st} (${g(p.label)}, ${u(x.val, it.unit)}, over ${x.tier})` : `${x.st} (${g(p.label)}, ${u(x.val, it.unit)}, เกิน ${x.tier})`));
-      parts.push(isEN ? `${it.pk} exceeds at ${list(named, isEN)}` : `${it.pk} เกินเกณฑ์ที่สถานี ${list(named, isEN)}`);
+      const named = hit.flatMap(p => p.ex.map(x => isEN ? `${x.st} (${g(p.label)}, ${u(x.val, it.unit)}, ${V.enS} ${x.tier})` : `${x.st} (${g(p.label)}, ${u(x.val, it.unit)}, ${V.thS} ${x.tier})`));
+      parts.push(isEN ? `${it.pk} ${V.en} at ${list(named, isEN)}` : `${it.pk} ${V.th}ที่สถานี ${list(named, isEN)}`);
       return;
     }
     if (it.per.length > 1 && hit.length === it.per.length && hit.every(p => p.n === p.m)) {
-      parts.push(isEN ? `${it.pk} exceeds at every station in every ${grp}` : `${it.pk} เกินเกณฑ์ทุกสถานีในทุก${sp}${grp}`);
+      parts.push(isEN ? `${it.pk} ${V.en} at every station in every ${grp}` : `${it.pk} ${V.th}ทุกสถานีในทุก${sp}${grp}`);
       return;
     }
     const lead = it.per.length === 1 ? (isEN ? ' in' : 'ใน' + sp) : hit.length === it.per.length ? (isEN ? ` in every ${grp}:` : `ทุก${sp}${grp} โดย${sp}`) : hit.length === 1 ? (isEN ? ' only in' : 'เฉพาะ' + sp) : (isEN ? ' in' : 'ใน' + sp);
     const what = list(hit.map(p => `${g(p.label)} ${cnt(p)}`), isEN);
-    const rest = none.length ? (isEN ? `; ${list(none.map(p => p.label), isEN)} within the standard` : ` ส่วน${plain ? ' ' : ''}${g(list(none.map(p => p.label), isEN))} ไม่เกินเกณฑ์`) : '';
-    parts.push(isEN ? `${it.pk} exceeds${lead} ${what}${rest}` : `${it.pk} เกินเกณฑ์${lead}${what}${rest}`);
+    const rest = none.length ? (isEN ? `; ${list(none.map(p => p.label), isEN)} within the standard` : ` ส่วน${plain ? ' ' : ''}${g(list(none.map(p => p.label), isEN))} ${V.thOk}`) : '';
+    parts.push(isEN ? `${it.pk} ${V.en}${lead} ${what}${rest}` : `${it.pk} ${V.th}${lead}${what}${rest}`);
   });
-  if (clean.length) parts.push(isEN ? `${list(clean, isEN)}: within the standard in every ${grp}` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ไม่เกินเกณฑ์ในทุก${sp}${grp}`);
+  if (clean.length) parts.push(isEN ? `${list(clean, isEN)}: within the standard in every ${grp}` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ${okAll(cleanIt, isEN)}ในทุก${sp}${grp}`);
   return head + parts.join(isEN ? '; ' : ' ') + (isEN ? '.' : '');
 }
 
@@ -219,22 +233,24 @@ export function columnExceedParagraph(yr, col, byGroup, thr, isEN, plain = false
     items: [{ pk, per: [{ yr, n, m }] }] */
 export function exceedYearsParagraph(years, items, isEN) {
   if (!items.length) return '';
-  const head = isEN ? 'Stations over a standard: ' : 'จำนวนสถานีที่เกินเกณฑ์มาตรฐาน: ';
-  const parts = [], clean = [];
+  const allMax = items.every(it => vb(it) === VERB.max);
+  const head = isEN ? (allMax ? 'Stations over a standard: ' : 'Stations not meeting a standard: ') : (allMax ? 'จำนวนสถานีที่เกินเกณฑ์มาตรฐาน: ' : 'จำนวนสถานีที่ไม่เป็นไปตามเกณฑ์มาตรฐาน: ');
+  const parts = [], clean = [], cleanIt = [];
   items.forEach(it => {
+    const V = vb(it);
     const per = it.per.filter(p => p.m > 0);
-    if (!per.some(p => p.n)) { clean.push(it.pk); return; }
+    if (!per.some(p => p.n)) { clean.push(it.pk); cleanIt.push(it); return; }
     const sameM = per.every(p => p.m === per[0].m);
     if (sameM && per.length > 1 && per.every(p => p.n === per[0].n)) {
-      parts.push(isEN ? `${it.pk} ${per[0].n} of ${per[0].m} every year` : `${it.pk} เกินเกณฑ์ ${per[0].n} จาก ${per[0].m} สถานี ทุกปี`);
+      parts.push(isEN ? `${it.pk} ${per[0].n} of ${per[0].m} every year` : `${it.pk} ${V.th} ${per[0].n} จาก ${per[0].m} สถานี ทุกปี`);
       return;
     }
     const ns = per.map(p => sameM ? String(p.n) : (isEN ? `${p.n} of ${p.m}` : `${p.n} จาก ${p.m}`));
     parts.push(isEN
       ? `${it.pk} ${list(ns, isEN)} in ${list(per.map(p => String(p.yr)), isEN)}${per.length > 1 ? ' respectively' : ''}${sameM ? ` (of ${per[0].m})` : ''}`
-      : `${it.pk} เกินเกณฑ์ ${list(ns, isEN)} สถานี ในปี ${list(per.map(p => String(p.yr)), isEN)}${per.length > 1 ? ' ตามลำดับ' : ''}${sameM ? ` (จาก ${per[0].m} สถานี)` : ''}`);
+      : `${it.pk} ${V.th} ${list(ns, isEN)} สถานี ในปี ${list(per.map(p => String(p.yr)), isEN)}${per.length > 1 ? ' ตามลำดับ' : ''}${sameM ? ` (จาก ${per[0].m} สถานี)` : ''}`);
   });
-  if (clean.length) parts.push(isEN ? `${list(clean, isEN)}: none in ${years[0]}–${years[years.length - 1]}` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ไม่เกินเกณฑ์ทุกปี`);
+  if (clean.length) parts.push(isEN ? `${list(clean, isEN)}: none in ${years[0]}–${years[years.length - 1]}` : `${parts.length ? 'ส่วน ' : ''}${list(clean, isEN)} ${okAll(cleanIt, isEN)}ทุกปี`);
   return head + parts.join(isEN ? '; ' : ' ') + (isEN ? '.' : '');
 }
 
@@ -363,7 +379,9 @@ export function compareByColumn(sm, loc, stGroup, cfg) {
       groups = distinct.map(n => ({ key: n, label: pts.find(p => p.n === n).label, stations: new Set(pts.filter(p => p.n === n).map(p => p.st)) }));
     }
   } else {
-    const keys = [...new Set(vals.filter(v => v != null && String(v).trim() !== '').map(v => String(v).trim()))].sort(natural);
+    /* cfg.order: keep the file's own order (Surface, 20m, 40m, Bottom) instead of A–Z */
+    const ord = k => { const i = cfg.order ? cfg.order.indexOf(k) : -1; return i < 0 ? Infinity : i; };
+    const keys = [...new Set(vals.filter(v => v != null && String(v).trim() !== '').map(v => String(v).trim()))].sort((a, b) => ord(a) - ord(b) || natural(a, b));
     groups = keys.map(k => ({ key: k, label: k, stations: new Set([...stGroup].filter(([, v]) => String(v ?? '').trim() === k).map(([st]) => st)) }));
   }
   const rows = cfg.pks.map(pk => {

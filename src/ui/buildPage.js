@@ -14,7 +14,7 @@ const ICONS = {
 /** Tabs left off a module's page. Sediment hides the trend tabs for now
     (2026-11-28: the team found them too hard to use). Their code and panes
     stay; take a name out of the list to bring that tab back. */
-export const HIDDEN_VIEWS = { sed: ['refmap', 'comparison', 'report'] };
+export const HIDDEN_VIEWS = { sed: ['refmap', 'comparison', 'report'], sea: ['refmap', 'comparison', 'report'] };
 export const isViewHidden = (t, v) => (HIDDEN_VIEWS[t] || []).includes(v);
 
 export function buildPage(t, el) {

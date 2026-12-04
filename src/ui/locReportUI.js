@@ -288,16 +288,18 @@ function refGroups(sec, sm) {
 
 const tierName = s => s.tier || s.source || '';
 /** one year's exceedances at this Location, per parameter that has a standard */
-function exceedItems(t, L, yr, pks) {
-  const rows = rowsOf(t).filter(r => r.loc === L.loc && r.yr === yr);
-  const bdl = bdlOf(t).filter(r => r.loc === L.loc && r.yr === yr);
+/** which way a parameter's standards go: 'max', 'min' (e.g. DO) or 'both' (a range such as pH) */
+const stdDir = (t, pk) => { const d = new Set(getStandardsFor(B(t), pk).map(s => s.direction === 'min' ? 'min' : 'max')); return d.size > 1 ? 'both' : d.has('min') ? 'min' : 'max'; };
+function exceedItems(t, L, yr, pks, mapRow = r => r) {
+  const rows = rowsOf(t).filter(r => r.loc === L.loc && r.yr === yr).map(mapRow);
+  const bdl = bdlOf(t).filter(r => r.loc === L.loc && r.yr === yr).map(mapRow);
   const ov = getLocationOverview(B(t), rows, bdl)[0];
   return pks.filter(pk => getStandardsFor(B(t), pk).length).map(pk => {
     const e = ov?.exceeding.find(x => x.pk === pk);
     const measured = new Set([...rows, ...bdl].filter(r => r.pk === pk && r.st != null).map(r => r.st));
     const exSt = new Set(e ? e.stations.map(s => s.st) : []);
     return {
-      pk, unit: e?.unit || rows.find(r => r.pk === pk)?.unit || '', m: measured.size,
+      pk, dir: stdDir(t, pk), unit: e?.unit || rows.find(r => r.pk === pk)?.unit || '', m: measured.size,
       ex: e ? e.stations.map(s => ({ st: s.st, val: s.val, tier: s.over.map(tierName).join(', ') })) : [],
       byStd: e ? e.byStd.map(b => ({ name: tierName(b.std), n: b.n })) : [],
       ok: [...measured].filter(st => !exSt.has(st)).sort(natural),
@@ -390,7 +392,7 @@ const TX = isEN => ({
   clearAsk: n => isEN ? `Clear the summaries of ${n} Location${n === 1 ? '' : 's'}? This can't be undone (your data stays).` : `ล้างหัวข้อสรุปของทั้ง ${n} Location? ย้อนกลับไม่ได้ (ข้อมูลไม่หาย)`,
   clearYes: isEN ? 'Clear' : 'ล้างเลย',
   cancel: isEN ? 'Cancel' : 'ยกเลิก',
-  exG: (n, m) => isEN ? `over ${n}/${m}` : `เกิน ${n}/${m}`,
+  exG: (n, m, dir) => isEN ? `${dir === 'min' ? 'under' : dir === 'both' ? 'outside' : 'over'} ${n}/${m}` : `${dir === 'min' ? 'ต่ำกว่า' : dir === 'both' ? 'นอกเกณฑ์' : 'เกิน'} ${n}/${m}`,
   eOpen: isEN ? 'Edit text' : 'แก้ไขข้อความ',
   eSave: isEN ? 'Save' : 'บันทึก',
   eHint: isEN ? 'A blank line starts a new paragraph.' : 'เว้นบรรทัดว่าง = ขึ้นย่อหน้าใหม่',
@@ -492,7 +494,7 @@ function secResult(t, L, sec, isEN, sm) {
     const c = { years, pks, pct: sec.pct };
     const res = compareYears(sm, L.loc, c);
     const exItems = pks.filter(pk => getStandardsFor(B(t), pk).length).map(pk => ({
-      pk, per: years.map(yr => { const it = exceedItems(t, L, yr, [pk])[0]; return { yr, n: it ? it.ex.length : 0, m: it ? it.m : 0 }; }),
+      pk, dir: stdDir(t, pk), per: years.map(yr => { const it = exceedItems(t, L, yr, [pk])[0]; return { yr, n: it ? it.ex.length : 0, m: it ? it.m : 0 }; }),
     }));
     const text = [yearParagraph(B(t), L.loc, c, res, isEN), exceedYearsParagraph(years, exItems, isEN)].filter(Boolean).join('\n\n');
     const table = `<table class="locrep-out"><tr><th>Parameter</th>${years.map(y => `<th>${y}</th>`).join('')}<th>${T.thChg} (${years[0]}→${years[years.length - 1]})</th></tr>${res.map(r =>
@@ -500,27 +502,36 @@ function secResult(t, L, sec, isEN, sm) {
     return { html: table + paras(text), text, table };
   }
   /* by column: the station's value of that column in the chosen year */
+  const cell = r => sec.between === 'loc' ? r.loc0 : r.src?.[sec.col];
+  const here = rowsOf(t).filter(r => r.loc === L.loc && r.yr === sec.yr && r.st != null);
+  /* a column that changes within a station (Seawater depth: Surface / 20m / Bottom …) groups the
+     readings, not the stations: each station × value becomes its own unit ("ST-01\u0002Bottom") */
+  const seen = new Map();
+  here.forEach(r => { const v = cell(r); if (v == null || String(v).trim() === '') return; (seen.get(r.st) || seen.set(r.st, new Set()).get(r.st)).add(String(v).trim()); });
+  const perRow = !sec.between && [...seen.values()].some(s => s.size > 1);
+  const unitKey = r => perRow ? `${r.st}\u0002${String(cell(r) ?? '').trim()}` : r.st;
+  const realSt = k => String(k).split('\u0002')[0];
   const stGroup = new Map();
-  rowsOf(t).forEach(r => {
-    if (r.loc !== L.loc || r.yr !== sec.yr || r.st == null || stGroup.has(r.st)) return;
-    const v = sec.between === 'loc' ? r.loc0 : r.src?.[sec.col];
-    if (v != null && String(v).trim() !== '') stGroup.set(r.st, v);
-  });
+  here.forEach(r => { const v = cell(r), k = unitKey(r); if (stGroup.has(k) || v == null || String(v).trim() === '') return; stGroup.set(k, v); });
   if (!stGroup.size) return { html: `<p class="locrep-err">${T.noCol}</p>`, text: '' };
-  const res = compareByColumn(sm, L.loc, stGroup, { col: sec.col, yr: sec.yr, pks, pct: sec.pct, text: !!sec.between });
+  const smC = perRow ? stationMeans(rowsOf(t).map(r => r.loc === L.loc && r.yr === sec.yr ? { ...r, st: unitKey(r) } : r)) : sm;
+  const order = perRow ? [...new Set(here.map(r => String(cell(r) ?? '').trim()))] : null;
+  const res = compareByColumn(smC, L.loc, stGroup, { col: sec.col, yr: sec.yr, pks, pct: sec.pct, text: !!sec.between, order });
   sec._numeric = res.numeric;
   /* like every section: what went over a standard that year — here split by the column's groups,
      with the Baseline count rule (up to thr % of the Location's stations are named) */
   if (sec.thr == null) sec.thr = 10;
-  const byGroup = exceedByGroup(res.groups, exceedItems(t, L, sec.yr, pks));
-  const exOf = new Map(byGroup.map(it => [it.pk, new Map(it.per.map(p => [p.label, p]))]));
+  const byGroup = exceedByGroup(res.groups, exceedItems(t, L, sec.yr, pks, perRow ? r => ({ ...r, st: unitKey(r) }) : undefined));
+  /* named stations read as the station itself (the group already says which depth) */
+  if (perRow) byGroup.forEach(it => it.per.forEach(p => { p.ex = p.ex.map(x => ({ ...x, st: realSt(x.st) })); }));
+  const exOf = new Map(byGroup.map(it => [it.pk, new Map(it.per.map(p => [p.label, { ...p, dir: it.dir }]))]));
   const colName = sec.between ? BETWEEN[sec.between] : sec.col;
   const names = LV(t) === 'proj' ? 'none' : LV(t) === 'field' ? 'group' : 'station';
   const text = [columnParagraph(B(t), L.loc, { col: colName, yr: sec.yr, unit: sec.between ? colName : null }, res, isEN), columnExceedParagraph(sec.yr, colName, byGroup, sec.thr, isEN, !!sec.between, names)].filter(Boolean).join('\n\n');
   const patCls = p => p === 'dec' ? 'dn' : p === 'inc' ? 'up' : 'eq';
   const table = `<table class="locrep-out"><tr><th>Parameter</th>${res.groups.map(g => `<th>${esc(g.label)} <span class="locrep-n">(${g.stations.size})</span></th>`).join('')}<th>${T.thPat}</th></tr>${res.rows.map(r =>
     `<tr><td>${esc(r.pk)}${r.unit ? ` <span class="locsum-sub" style="display:inline">${esc(r.unit)}</span>` : ''}</td>${r.by.map((v, gi) => { const p = exOf.get(r.pk)?.get(res.groups[gi].label);
-      return `<td>${fmtVal(v)}${p ? ` <span class="locrep-exg${p.n ? ' on' : ''}">${T.exG(p.n, p.m)}</span>` : ''}</td>`; }).join('')}<td class="${patCls(r.pattern)}">${r.pattern ? T.pat[r.pattern] : '—'}</td></tr>`).join('')}</table>`;
+      return `<td>${fmtVal(v)}${p ? ` <span class="locrep-exg${p.n ? ' on' : ''}">${T.exG(p.n, p.m, p.dir)}</span>` : ''}</td>`; }).join('')}<td class="${patCls(r.pattern)}">${r.pattern ? T.pat[r.pattern] : '—'}</td></tr>`).join('')}</table>`;
   return { html: table + paras(text), text, table };
 }
 
