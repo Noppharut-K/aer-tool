@@ -1183,6 +1183,18 @@ label,.sc .lbl,.sh,.rb-col-lbl,.settings-row-hd,.colmap-row-hd,.bio-field label,
 .locsum-btns{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;}
 .locsum-mmbtn{font-size:12px;padding:4px 10px;}
 .locsum-mmbtn.on{border-color:var(--navy);color:var(--navy);background:var(--navy-l);}
+/* automatic summary under an open card row (autoSummaryUI.js): its own strong colour */
+.locsum-table tr.locsum-autorow>td{padding:4px 12px 10px 16px!important;background:var(--white);}
+.locsum-auto{background:var(--sed-b);border:1.5px solid var(--sed-c);border-left-width:6px;border-radius:var(--rm);padding:12px 16px;color:var(--text);font-size:14px;line-height:1.65;}
+.locsum-autohd{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px;}
+.locsum-autotag{display:inline-flex;align-items:center;gap:6px;background:var(--sed-c);color:#fff;font-weight:700;font-size:12.5px;padding:3px 10px;border-radius:999px;}
+.locsum-autotag svg{width:14px;height:14px;}
+.locsum-autonote{font-size:12px;color:var(--text3);flex:1;min-width:200px;}
+.locsum-autocopy{font-size:12px;padding:3px 10px;margin-left:auto;}
+.locsum-auto p{margin:0 0 6px;}
+.locsum-auto ul{margin:0 0 6px;padding-left:20px;}
+.locsum-auto li{margin:2px 0;}
+body.dark .locsum-autotag{color:#1a1d27;}
 /* Min–Max table under a card row (minMaxUI.js) */
 .locsum-table tr.locsum-mmrow>td{background:var(--navy-l);box-shadow:inset 4px 0 0 var(--navy);padding:4px 12px 12px 16px!important;}
 /* width:0 + min-width:100%: a wide table scrolls inside the box instead of stretching the card */

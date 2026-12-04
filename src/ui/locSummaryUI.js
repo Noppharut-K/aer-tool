@@ -15,6 +15,7 @@ import { filterText, filteredBdl } from './overviewFilter.js';
 import { repButtonHtml, repPrintHtml, repStatusHtml, repDoneCount, repBannerHtml, repClearBtnHtml, repCopyAllBtnHtml, saveRep, hiddenLocs, workspaceHtml, activeLoc, wireRep,
   B, LV, NOUN, remapRows, fallbackGroups } from './locReportUI.js';
 import { mmButtonHtml, mmRowHtml, mmToggle, mmSetYear } from './minMaxUI.js';
+import { autoSumHtml, autoText } from './autoSummaryUI.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* card id → the data it was opened for (folded unless it matches the data loaded now) */
@@ -188,7 +189,7 @@ function tableHtml(list, isEN, full, id) {
       <td class="locsum-stdc">${stds}</td>
       <td class="locsum-exc-col">${ex}</td>
       ${full ? '' : `<td class="locrep-cell"><div class="locsum-btns">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}</div>${repStatusHtml(id, L, isEN)}</td>`}
-    </tr>${full ? repPrintHtml(id, L, isEN, 6) : mmRowHtml(id, L, ROWS[id], isEN, 7) + (ws ? `<tr class="locrep-row"><td colspan="7">${ws}</td></tr>` : '')}`;
+    </tr>${full ? repPrintHtml(id, L, isEN, 6) : autoSumHtml(id, L, ROWS[id], isEN, 7) + mmRowHtml(id, L, ROWS[id], isEN, 7) + (ws ? `<tr class="locrep-row"><td colspan="7">${ws}</td></tr>` : '')}`;
   }).join('');
   return `<table class="report-table locsum-table">
     <thead><tr><th>${NOUN[lv]}</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th>${full ? '' : `<th>${isEN ? 'Report' : 'รายงาน'}</th>`}</tr></thead>
@@ -252,6 +253,16 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
   if (!el.dataset.hideWired) {
     el.dataset.hideWired = '1';
     el.addEventListener('click', e => {
+      const ac = e.target.closest('.locsum-autocopy');
+      if (ac) {
+        const done = ok => { ac.textContent = ok ? (LANG === 'en' ? 'Copied ✓' : 'คัดลอกแล้ว ✓') : (LANG === 'en' ? 'Copy failed' : 'คัดลอกไม่ได้'); setTimeout(() => { ac.textContent = LANG === 'en' ? 'Copy' : 'คัดลอก'; }, 1600); };
+        const txt = autoText(id, ac.dataset.loc);
+        /* fallback for browsers / frames that block the clipboard API */
+        const legacy = () => { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+          document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; } ta.remove(); done(ok); };
+        navigator.clipboard?.writeText ? navigator.clipboard.writeText(txt).then(() => done(true), legacy) : legacy();
+        return;
+      }
       const mm = e.target.closest('.locsum-mmbtn');
       if (mm) { mmToggle(id, mm.dataset.loc); el._rerender?.(); return; }
       const b = e.target.closest('.locsum-hide');
