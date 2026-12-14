@@ -27,6 +27,7 @@ function checkedFields(t) {
     .sort((a, b) => DIM_ORDER.indexOf(a) - DIM_ORDER.indexOf(b));
 }
 
+import { renderBrief } from './workspace.js';
 export function renderDashboard(t) {
   const isEN = LANG === 'en';
   const state = getState(t);
@@ -38,23 +39,26 @@ export function renderDashboard(t) {
   const noTable = NO_TABLE.includes(t);
 
   if (!state.analyzed || !state.rows.length) {
+    const pendingMap = state.raw.length && !state.colMap;
     tableCard.style.display = ''; // the "no data yet" message lives here
     body.classList.add('is-empty');
     tableCard.innerHTML = `<div class="empty-state">
       <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/></svg></div>
-      <h2>${state.raw.length ? (isEN ? 'Ready to analyze' : 'พร้อมสำหรับการวิเคราะห์ข้อมูล') : (isEN ? 'No data imported yet' : 'ยังไม่มีการนำเข้าข้อมูล')}</h2>
-      <p>${state.raw.length
+      <h2>${pendingMap ? (isEN ? 'Map columns' : 'รอจับคู่คอลัมน์') : state.raw.length ? (isEN ? 'Ready to analyze' : 'พร้อมสำหรับการวิเคราะห์ข้อมูล') : (isEN ? 'No data imported yet' : 'ยังไม่มีการนำเข้าข้อมูล')}</h2>
+      <p>${pendingMap ? (isEN ? 'Select Map columns in the toolbar to continue.' : 'เลือก “จับคู่คอลัมน์” ที่แถบเครื่องมือเพื่อทำต่อ') : state.raw.length
         ? (isEN ? 'Column mapping is confirmed — click Run analysis to build the dashboard.' : 'การจับคู่คอลัมน์ได้รับการยืนยันแล้ว กรุณากด "วิเคราะห์ข้อมูล" เพื่อประมวลผลและแสดงแดชบอร์ด')
         : (isEN ? 'Upload a wide-format Excel file or load the demo dataset to start.' : 'กรุณาอัปโหลดไฟล์ Excel หรือกด "ทดลอง Demo" เพื่อเริ่มต้นใช้งาน')}</p>
     </div>`;
     document.getElementById(`${t}-kpi-strip`).innerHTML = '';
     renderOverviewFilter(t, () => renderDashboard(t));
+    renderBrief(t);
     ['proj', 'field', 'loc'].forEach(lv => renderLocSummary(t, undefined, lv));
     return;
   }
   body.classList.remove('is-empty');
   /* Year / Location filter (Sediment): everything below reads the picked rows */
   renderOverviewFilter(t, () => renderDashboard(t));
+  renderBrief(t);
   const rows = filteredRows(t);
   /* Project → Field → Location: wide to narrow */
   ['proj', 'field', 'loc'].forEach(lv => renderLocSummary(t, rows, lv));

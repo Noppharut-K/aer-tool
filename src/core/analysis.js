@@ -10,13 +10,13 @@
     non-numeric text never gets mistaken for a parameter value. */
 export function isNumericValue(v) {
   if (v == null || v === '') return false;
-  if (typeof v === 'number') return !isNaN(v);
-  return String(v).trim() !== '' && !isNaN(Number(v));
+  if (typeof v === 'number') return Number.isFinite(v);
+  return typeof v === 'string' && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(v.trim()) && Number.isFinite(Number(v));
 }
 
 // "<0.01", "<=0.01", "< 0.01 mg/L" — captures the leading number, tolerant
 // of trailing units/text since lab reports commonly append them
-const BDL_LIMIT_PATTERN = /^<\s*=?\s*([\d.]+)/;
+const BDL_LIMIT_PATTERN = /^<\s*=?\s*((?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(?![\d.e]|,\d)/i;
 // Bare non-detect markers with no usable limit number
 const BDL_BARE_PATTERN = /^(nd|n\.d\.|bdl|<\s*loq|<\s*dl|<\s*mdl|trace|not[\s-]?detected|non[\s-]?detect(?:ed)?)$/i;
 
@@ -30,7 +30,7 @@ export function parseBdl(v) {
   const s = String(v).trim();
   if (!s) return null;
   const m = s.match(BDL_LIMIT_PATTERN);
-  if (m) return { limit: parseFloat(m[1]) };
+  if (m && Number.isFinite(Number(m[1]))) return { limit: Number(m[1]) };
   if (BDL_BARE_PATTERN.test(s)) return { limit: null };
   return null;
 }
@@ -43,12 +43,18 @@ export function isNumericOrBdl(v) {
   return isNumericValue(v) || !!parseBdl(v);
 }
 
+export function medianOfSorted(s) {
+  if (!s.length) return null;
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
 /** Descriptive statistics for an array of numbers */
 export function calcStat(arr) {
   if (!arr || !arr.length) return null;
   const s = [...arr].sort((a, b) => a - b), n = arr.length;
   const mean = arr.reduce((a, b) => a + b, 0) / n;
-  const med = s[Math.floor(n / 2)];
+  const med = medianOfSorted(s);
   const sdRaw = Math.sqrt(arr.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
   const sd = sdRaw < 1e-10 ? 0 : sdRaw;
   return { n, mean, min: s[0], max: s[n - 1], med, sd };

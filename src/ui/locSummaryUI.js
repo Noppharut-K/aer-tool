@@ -177,16 +177,16 @@ function tableHtml(list, isEN, full, id) {
         : `<span class="chip chip-ok">${isEN ? 'None exceeded' : 'ไม่เกินมาตรฐาน'}</span>`;
       const exList = L.withStd && L.exceeding.length ? `<div class="locsum-foldex">${esc(L.exceeding.map(e => e.pk).join(', '))}</div>` : '';
       return `<tr class="${cls}">${locCell}
-        <td class="locsum-yr">${esc(yearsText(L.years))}</td>
+        <td class="locsum-yr" data-label="${isEN ? 'Year' : 'ปี'}">${esc(yearsText(L.years))}</td>
         <td colspan="4" class="locsum-fold"><div class="locsum-foldline"><span>${L.stations.length} Station</span><span>${L.params.length} Parameter</span>${chip}</div>${exList}</td>
         <td class="locrep-cell"><div class="locsum-btns">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}</div>${repStatusHtml(id, L, isEN)}</td></tr>${mmRowHtml(id, L, ROWS[id], isEN, 7)}`;
     }
     return `<tr${cls ? ` class="${cls}"` : ''}>
       ${locCell}
-      <td class="locsum-yr">${esc(yearsText(L.years))}</td>
-      <td class="locsum-n">${L.stations.length}<div class="locsum-sub" title="${esc(L.stations.join(', '))}">${esc(stList)}</div></td>
-      <td class="locsum-n">${L.params.length}<div class="locsum-sub">${isEN ? `${L.withStd} with a standard` : `มีมาตรฐาน ${L.withStd}`}</div></td>
-      <td class="locsum-stdc">${stds}</td>
+      <td class="locsum-yr" data-label="${isEN ? 'Year' : 'ปี'}">${esc(yearsText(L.years))}</td>
+      <td class="locsum-n" data-label="Station">${L.stations.length}<div class="locsum-sub" title="${esc(L.stations.join(', '))}">${esc(stList)}</div></td>
+      <td class="locsum-n" data-label="Parameter">${L.params.length}<div class="locsum-sub">${isEN ? `${L.withStd} with a standard` : `มีมาตรฐาน ${L.withStd}`}</div></td>
+      <td class="locsum-stdc" data-label="${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}">${stds}</td>
       <td class="locsum-exc-col">${ex}</td>
       ${full ? '' : `<td class="locrep-cell"><div class="locsum-btns">${repButtonHtml(id, L, isEN)}${mmButtonHtml(id, L, isEN)}</div>${repStatusHtml(id, L, isEN)}</td>`}
     </tr>${full ? repPrintHtml(id, L, isEN, 6) : autoSumHtml(id, L, ROWS[id], isEN, 7) + mmRowHtml(id, L, ROWS[id], isEN, 7) + (ws ? `<tr class="locrep-row"><td colspan="7">${ws}</td></tr>` : '')}`;
@@ -195,6 +195,28 @@ function tableHtml(list, isEN, full, id) {
     <thead><tr><th>${NOUN[lv]}</th><th>${isEN ? 'Year' : 'ปี'}</th><th>Station</th><th>Parameter</th><th>${isEN ? 'Standards used' : 'มาตรฐานที่ใช้'}</th><th>${isEN ? 'Exceeding (station · value)' : 'เกินมาตรฐาน (Station · ค่า)'}</th>${full ? '' : `<th>${isEN ? 'Report' : 'รายงาน'}</th>`}</tr></thead>
     <tbody>${rowsHtml}</tbody>
   </table>`;
+}
+
+// Replacing the table resets its horizontal scroll. Keep the initiating control
+// at the same viewport height even if an earlier location's editor disappears.
+function redrawInPlace(el, render, control) {
+  const shell = el.closest('.module-shell');
+  const top = shell?.scrollTop;
+  const scroller = '.locsum-body > .table-scroll';
+  const left = el.querySelector(scroller)?.scrollLeft ?? 0;
+  const y = control?.getBoundingClientRect().top;
+  const focused = control === document.activeElement;
+  const selector = ['.locrep-open', '.locsum-mmbtn', '.locsum-hide', '.locsum-hideall',
+    '.locsum-mmyrsel', '.locrep-switch select'].find(s => control?.matches(s));
+  render();
+  const table = el.querySelector(scroller);
+  if (table) table.scrollLeft = left;
+  const next = selector && [...el.querySelectorAll(selector)].find(n => n.dataset.loc === control.dataset.loc);
+  if (next && focused) next.focus({ preventScroll: true });
+  if (shell) {
+    if (next) shell.scrollTop += next.getBoundingClientRect().top - y;
+    else shell.scrollTop = top;
+  }
 }
 
 export function renderLocSummary(t, rows, lvl = 'loc') {
@@ -243,11 +265,11 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
     el.querySelector('.locsum-toggle').setAttribute('aria-expanded', String(!nowFolded));
   });
   el.querySelector('.locsum-pdf').addEventListener('click', () => printLocSummary(t, rows, lvl));
-  el.querySelector('.locsum-hideall').addEventListener('click', () => {
+  el.querySelector('.locsum-hideall').addEventListener('click', e => {
     const H = hidden(id), all = list.every(L => H.has(String(L.loc)));
     list.forEach(L => all ? H.delete(String(L.loc)) : H.add(String(L.loc)));
     if (all) setFolded(id, false); // "Show all" on a folded card opens the card too
-    renderLocSummary(t, rows, lvl);
+    el._rerender(e.currentTarget);
   });
   /* hide / show one Location (wired once; the card is redrawn) */
   if (!el.dataset.hideWired) {
@@ -264,14 +286,14 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
         return;
       }
       const mm = e.target.closest('.locsum-mmbtn');
-      if (mm) { mmToggle(id, mm.dataset.loc); el._rerender?.(); return; }
+      if (mm) { mmToggle(id, mm.dataset.loc); el._rerender(mm); return; }
       const b = e.target.closest('.locsum-hide');
-      if (b) { const H = hidden(id); H.has(b.dataset.loc) ? H.delete(b.dataset.loc) : H.add(b.dataset.loc); el._rerender?.(); return; }
+      if (b) { const H = hidden(id); H.has(b.dataset.loc) ? H.delete(b.dataset.loc) : H.add(b.dataset.loc); el._rerender(b); return; }
       /* "Summarise" on a folded Location opens it first (capture: runs before the workspace handler) */
       const o = e.target.closest('.locrep-open');
       if (o && hidden(id).delete(o.dataset.loc) && activeLoc(id) === o.dataset.loc) {
         /* folded while being summarised: just unfold, keep the workspace open */
-        e.stopPropagation(); el._rerender?.();
+        e.stopPropagation(); el._rerender(o);
       }
     }, true);
   }
@@ -279,11 +301,11 @@ export function renderLocSummary(t, rows, lvl = 'loc') {
     el.dataset.mmWired = '1';
     el.addEventListener('change', e => {
       const s = e.target.closest('.locsum-mmyrsel');
-      if (s) { mmSetYear(id, s.dataset.loc, s.value); el._rerender?.(); }
+      if (s) { mmSetYear(id, s.dataset.loc, s.value); el._rerender(s); }
     });
   }
-  el._rerender = () => renderLocSummary(t, rows, lvl);
-  wireRep(id, el, list, () => renderLocSummary(t, rows, lvl), n => doneText(n, list.length, isEN, noun));
+  el._rerender = control => redrawInPlace(el, () => renderLocSummary(t, rows, lvl), control);
+  wireRep(id, el, list, el._rerender, n => doneText(n, list.length, isEN, noun));
   saveRep(id);
 }
 

@@ -18,6 +18,7 @@
  */
 
 import { LANG } from '../utils/lang.js';
+import { scheduleSave } from './recovery.js';
 import { fmtVal } from '../core/analysis.js';
 import {
   stationMeans, locYears, stationsByLoc, compareRef, compareYears, refParagraph, yearParagraph,
@@ -105,8 +106,14 @@ const bodyOf = R => JSON.stringify({ cfg: [...R.cfg].map(([loc, c]) => [loc, { s
   (k, v) => k.startsWith('_') ? undefined : v); // _open / _numeric are view state
 
 function load(t, R) {
-  let data = null;
-  try { data = JSON.parse(localStorage.getItem(STORE + R.sig) || 'null'); } catch (e) { /* blocked or broken: start fresh */ }
+  const summaries = getState(B(t)).locationSummaries;
+  let data = summaries[t];
+  // Older projects have only the local browser cache. Once opened, include
+  // this card in the project snapshot so named copies can diverge safely.
+  if (data === undefined) {
+    try { data = JSON.parse(localStorage.getItem(STORE + R.sig) || 'null'); } catch (e) { /* storage unavailable */ }
+    summaries[t] = data ?? null;
+  }
   if (!data || !Array.isArray(data.cfg)) { R.last = bodyOf(R); return; }
   /* keep only what still exists in this data */
   const rows = remapRows(t, getState(B(t)).rows), cols = groupColumns(t);
@@ -148,9 +155,12 @@ export function saveRep(t) {
   const body = bodyOf(R);
   if (body === R.last) return;
   R.last = body;
+  const savedCard = { at: Date.now(), ...JSON.parse(body) };
+  getState(B(t)).locationSummaries[t] = savedCard;
+  scheduleSave(B(t));
   try {
     if (!R.cfg.size && !R.shown.size) { localStorage.removeItem(STORE + R.sig); return; }
-    localStorage.setItem(STORE + R.sig, JSON.stringify({ at: Date.now(), ...JSON.parse(body) }));
+    localStorage.setItem(STORE + R.sig, JSON.stringify(savedCard));
     /* keep the newest few files only */
     const saved = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -709,10 +719,10 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     const s = node.closest('.locrep-sec');
     return cfg && s ? cfg.secs[Number(s.dataset.s)] : null;
   };
-  const goTo = loc => {
+  const goTo = (loc, control) => {
     R.active = loc;
-    R.rerender();
-    if (loc) requestAnimationFrame(() => el.querySelector('tr.locrep-cur')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    if (loc != null) hiddenLocs(t).delete(loc);
+    R.rerender(control);
   };
 
   el.addEventListener('click', e => {
@@ -729,7 +739,7 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
       return;
     }
     const open = e.target.closest('.locrep-open');
-    if (open) { goTo(R.active === open.dataset.loc ? null : open.dataset.loc); return; }
+    if (open) { goTo(R.active === open.dataset.loc ? null : open.dataset.loc, open); return; }
     const box = e.target.closest('.locrep');
     if (!box) return;
     const cfg = R.cfg.get(box.dataset.loc);
@@ -840,7 +850,7 @@ export function wireRep(t, el, list, rerender, totalText = n => String(n)) {
     const cfg = R.cfg.get(box.dataset.loc);
     if (!cfg) return;
     const k = inp.dataset.k;
-    if (k === 'active') { goTo(inp.value); return; }
+    if (k === 'active') { goTo(inp.value, inp); return; }
     if (k === 'pdf') { cfg.pdf = inp.checked; saveRep(t); return; }
     const sec = secOf(box, inp);
     if (!sec) return;

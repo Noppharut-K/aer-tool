@@ -52,9 +52,18 @@ try {
 #aer-backbar a:hover{background:var(--panel-2)}
 #aer-backbar a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 #aer-backbar span{margin-left:auto;color:var(--faint);letter-spacing:.04em}
+@media screen {
+  :root.aer5{--bg:#0c1c28;--panel:#142c3c;--panel-2:#1b394a;--border:#29495b;--text:#eef9ff;--muted:#b5cfd9;--faint:#94b8c5;--pill-bg:#102434;--pill-active-bg:#85e4ce;--green:#85e4ce}
+  :root.aer5[data-theme='light']{--bg:#f4f8fb;--panel:#fff;--panel-2:#edf4f6;--border:#dfe9ef;--text:#102f43;--muted:#526d7d;--faint:#587285;--pill-bg:#edf4f6;--pill-active-bg:#08796f;--green:#08796f}
+  .aer5 #aer-backbar{background:#0c2d40;padding:12px 3%;border-bottom:none}
+  .aer5 #aer-backbar a{color:#9bf2df}
+  .aer5 #aer-backbar a:hover{background:#145059}
+  .aer5 #aer-backbar span{color:#cee5ec}
+}
+@media(max-width:530px){.aer5 #aer-backbar span{display:none}}
 @media print{#aer-backbar{display:none!important}}
 </style>`;
-  const bar = `<nav id="aer-backbar" aria-label="AER"><a href="../index.html"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>กลับหน้าหลัก AER</a><span>AER · Assisted Environmental Reporting</span></nav>`;
+  const bar = `<nav id="aer-backbar" aria-label="AER"><a href="../index.html"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>กลับหน้าหลัก AER</a><span>AER · Assisted Environmental Reporting</span></nav><script>if(new URLSearchParams(location.search).get('v')==='5'){document.documentElement.classList.add('aer5');document.querySelector('#aer-backbar a').href='../?v=5'}</script>`;
 
   /* The single-file build inlines the whole app script inside <head>, and that
      script contains "</head>" / "<body>" text of its own (SheetJS HTML

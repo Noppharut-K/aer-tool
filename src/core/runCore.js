@@ -97,7 +97,7 @@ export function runCore(t) {
       const pk = colParamName && raw[colParamName] != null ? String(raw[colParamName]).trim() : '';
       if (!pk) return;
       const unitOverride = colUnit && raw[colUnit] != null && raw[colUnit] !== '' ? String(raw[colUnit]).trim() : null;
-      const mrlOverride = colMrl && isNumericValue(raw[colMrl]) ? parseFloat(raw[colMrl]) : null;
+      const mrlOverride = colMrl && isNumericValue(raw[colMrl]) && Number(raw[colMrl]) >= 0 ? Number(raw[colMrl]) : null;
       pushRow(raw, colValue, pk, raw[colValue], unitOverride, mrlOverride);
     });
   } else {

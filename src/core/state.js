@@ -61,6 +61,9 @@ function defaultCmpSettings() {
 function createTabState() {
   return {
     raw: [],
+    briefDrafts: {},
+    locationSummaries: {},
+    sourceName: "",
     cols: [],
     colMap: null,
     rows: [],
@@ -95,9 +98,12 @@ export function getState(t) {
     different file may have different columns/parameters, so colMap and
     analysis results can't carry over; standards stay (they describe the
     tab/module, not any one upload) */
-export function setRaw(t, raw) {
+export function setRaw(t, raw, sourceName = '') {
   const s = getState(t);
   s.raw = raw;
+  s.briefDrafts = {};
+  s.locationSummaries = {};
+  s.sourceName = sourceName;
   /* every column that appears in any row (a blank cell in row 1 leaves its key out) */
   s.cols = [...new Set(raw.flatMap(r => Object.keys(r)))];
   s.colMap = null;
@@ -149,8 +155,7 @@ export function getKnownParams(t) {
   if (cm?.layout === 'long') {
     const col = cm.fields?.paramName;
     if (!col) return [];
-    return [...new Set(s.raw.map(r => r[col]).filter(v => v != null && v !== ''))]
-      .map(v => String(v).trim()).sort();
+    return [...new Set(s.raw.map(r => String(r[col] ?? '').trim()).filter(Boolean))].sort();
   }
   return [...new Set(getParamCols(t).map(c => resolveCanonical(t, c)))].sort();
 }

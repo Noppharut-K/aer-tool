@@ -1,3 +1,4 @@
+import { audit } from '../core/workspace.js';
 /**
  * columnMapping.js — column mapping screen, shown before every analysis run
  * (spec §2.5: shown every time the file structure changes; no persistence
@@ -275,7 +276,18 @@ export function showColumnMappingScreen(t, { onConfirm, onCancel, prefill, layou
       if (role === 'param') params[col] = col;
       else fields[role] = col;
     });
-    setColMap(t, { version: 2, layout: resolvedLayout, fields, params, sourceColumns: state.cols.slice() });
+    const map = { version: 2, layout: resolvedLayout, fields, params, sourceColumns: state.cols.slice() };
+    const check = audit(state.raw, map, isEN);
+    if (!check.valid) {
+      alert(isEN ? 'No usable readings. Check the parameter and value columns.' : 'ไม่พบค่าวัดที่ใช้ได้ กรุณาตรวจคอลัมน์พารามิเตอร์และค่าวัด');
+      return;
+    }
+    if (check.issues.length && !confirm([
+      isEN ? 'Check before analysis (data rows start at 1)' : 'ตรวจสอบก่อนวิเคราะห์ (เริ่มนับข้อมูลที่ 1)',
+      ...check.issues,
+      isEN ? 'Continue? Empty and invalid readings will be skipped.' : 'วิเคราะห์ต่อหรือไม่ ระบบจะข้ามค่าวัดว่างและผิดรูปแบบ',
+    ].join('\n'))) return;
+    setColMap(t, map);
     overlay.remove();
     onConfirm?.();
   });

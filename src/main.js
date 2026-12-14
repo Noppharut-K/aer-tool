@@ -1,10 +1,11 @@
+import { progressLabel } from './core/importData.js';
 import './style.css';
 import { LANG, setLang } from './utils/lang.js';
 import { TYPE_CFG } from './core/standards.js';
 import { getDemoData, DEMO_STANDARDS, DEMO_REFMAP, DEMO_BASELINEMAP, DEMO_CUSTOM_CMP } from './data/demo.js';
 import { getState, getStandards, addStandard, setRefMap, setBaselineMap, addCustomCmp, setStatsMethod, updateCmpSettings } from './core/state.js';
 import { buildPage } from './ui/buildPage.js';
-import { wireEvents, loadDemoInto } from './ui/events.js';
+import { wireEvents, loadDemoInto, syncFileControls } from './ui/events.js';
 import { renderDashboard } from './ui/renders.js';
 import { downloadTemplate, doExport } from './ui/actions.js';
 import { buildBioPage } from './ui/buildBioPage.js';
@@ -37,10 +38,6 @@ function loadDemo(t) {
   if (!data) return;
   loadDemoInto(t, data, {
     name: `Demo: ${TYPE_CFG[t].name}`,
-    /* counted from the data, so the label stays right when the demo changes */
-    sub: (() => { const n = k => new Set(data.map(r => r[k]).filter(v => v != null && v !== '')).size;
-      const yrs = n('Year'), locs = n('Location'), sts = n('Station');
-      return `${data.length} ${LANG === 'en' ? 'rows' : 'แถว'} · ${locs} locations · ${sts} stations · ${yrs} yrs`; })(),
   });
   seedDemoConfig(t);
 }
@@ -66,12 +63,21 @@ function openPage(t) {
 }
 
 function goHome() {
+  buildHome();
   document.querySelectorAll('.apage').forEach(p => p.classList.remove('show'));
   document.getElementById('page-home').style.display = 'flex';
 }
 
 // ── Home events (delegated) ──────────────────────────────────────────────
 document.querySelectorAll('.tc[data-tab]').forEach(card => {
+  card.setAttribute('role', 'button');
+  card.tabIndex = 0;
+  card.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!e.repeat) card.click();
+    }
+  });
   card.addEventListener('click', () => openPage(card.dataset.tab));
 });
 
@@ -100,6 +106,18 @@ document.addEventListener('click', e => {
 
 // ── Lang toggle ───────────────────────────────────────────────────────────
 function buildHome() {
+  document.documentElement.lang = LANG;
+  for (const t of ['sea', 'sed']) {
+    const card = document.querySelector('.tc-' + t);
+    card.querySelector('.tc-progress')?.remove();
+    const state = getState(t);
+    if (!state.raw.length) continue;
+    const badge = document.createElement('span');
+    badge.className = 'tc-progress';
+    badge.textContent = progressLabel(state, LANG === 'en');
+    badge.title = state.sourceName;
+    card.append(badge);
+  }
   const isEN = LANG === 'en';
   document.getElementById('home-title').textContent = isEN ? 'Environmental Data Analysis' : 'วิเคราะห์ข้อมูลสิ่งแวดล้อม';
   document.getElementById('home-sub').textContent = isEN ? 'systematically' : 'อย่างเป็นระบบ';
@@ -130,22 +148,11 @@ document.querySelectorAll('.lang-btn').forEach(btn => {
       const t = el.id.replace('page-', '');
       if (t === 'bio') return; // Bio doesn't need rebuild
       if (t === 'rpt') { refreshReportPage(); return; }
-      const state = getState(t);
       el.innerHTML = '';
       delete el.dataset.built;
       buildAndWire(t, el);
       el.dataset.built = '1';
-      // Re-render whatever was already loaded, in the new language
-      if (state.raw.length) {
-        document.getElementById(`${t}-cmd-file`).style.display = 'flex';
-        document.getElementById(`${t}-file-name`).textContent = TYPE_CFG[t].name;
-        document.getElementById(`${t}-file-meta`).textContent = `${state.raw.length} rows`;
-      }
-      if (state.colMap) {
-        document.getElementById(`${t}-cmd-map`).style.display = 'flex';
-        document.getElementById(`${t}-btn-run`).disabled = false;
-      }
-      document.getElementById(`${t}-btn-export`).disabled = !state.analyzed;
+      syncFileControls(t);
       renderDashboard(t);
     });
   });
@@ -174,3 +181,7 @@ function updateThemeBtn() {
 }
 
 initTheme();
+
+if (new URLSearchParams(location.search).get('v') === '5') {
+  import('./ui/v5.js').then(({ initV5 }) => initV5());
+}

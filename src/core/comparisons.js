@@ -9,13 +9,14 @@
 
 import { getState, getRefMap, getBaselineMap, getDepthSummaryMethod, getStatsMethod } from './state.js';
 import { tTest, mannWhitneyU } from './stats.js';
+import { medianOfSorted } from './analysis.js';
 
 /** Avg/Mode/Median of a number array */
 export function aggregate(vals, method) {
   if (!vals.length) return null;
   if (method === 'median') {
     const s = [...vals].sort((a, b) => a - b);
-    return s[Math.floor(s.length / 2)];
+    return medianOfSorted(s);
   }
   if (method === 'mode') {
     const freq = {};

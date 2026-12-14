@@ -15,7 +15,7 @@ const ICONS = {
     (2026-11-28: the team found them too hard to use). Their code and panes
     stay; take a name out of the list to bring that tab back. */
 export const HIDDEN_VIEWS = { sed: ['refmap', 'comparison', 'report'], sea: ['refmap', 'comparison', 'report'] };
-export const isViewHidden = (t, v) => (HIDDEN_VIEWS[t] || []).includes(v);
+export const isViewHidden = (t, v) => new URLSearchParams(location.search).get('v') !== '5' && (HIDDEN_VIEWS[t] || []).includes(v);
 
 export function buildPage(t, el) {
   const cfg = TYPE_CFG[t];
@@ -86,8 +86,10 @@ export function buildPage(t, el) {
         </div>
       </div>
 
+      <div class="aer-projects" id="${t}-projects"></div>
       <div id="${t}-dq-wrap"></div>
 
+      <div id="${t}-brief"></div>
       <div id="${t}-dash-body">
       <div id="${t}-ovf"></div>
       <div id="${t}-kpi-strip" class="kpi-strip"></div>

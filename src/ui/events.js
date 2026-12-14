@@ -1,3 +1,6 @@
+import { wireProjects } from './workspace.js';
+import { flushPending } from './recovery.js';
+import { readRows, moduleRows } from '../core/importData.js';
 /**
  * events.js — wires up all event handlers for the redesigned sea/sed pages
  */
@@ -26,51 +29,67 @@ export function setSt(t, msg, kind = 'idle') {
 
 // ── File / demo loading ──────────────────────────────────────────────────
 
-function afterDataLoaded(t, meta) {
-  const cmdFile = document.getElementById(`${t}-cmd-file`);
-  document.getElementById(`${t}-file-name`).textContent = meta.name;
-  document.getElementById(`${t}-file-meta`).textContent = meta.sub;
-  cmdFile.style.display = 'flex';
-  document.getElementById(`${t}-btn-importcfg`).disabled = false;
-
-  showColumnMappingScreen(t, {
-    onConfirm: () => {
-      document.getElementById(`${t}-cmd-map`).style.display = 'flex';
-      document.getElementById(`${t}-btn-run`).disabled = false;
-      document.getElementById(`${t}-btn-exportcfg`).disabled = false;
-      runAnalysis(t, () => renderDashboard(t));
-      runDQ(t);
-      document.getElementById(`${t}-btn-export`).disabled = !getState(t).analyzed;
-      renderDashboard(t);
-    },
-  });
+export function syncFileControls(t) {
+  const state = getState(t);
+  const en = LANG === 'en';
+  const node = id => document.getElementById(t + '-' + id);
+  const mapped = !!state.colMap;
+  if (node('bdl-method')) node('bdl-method').value = state.bdlMethod;
+  if (node('expected-reps')) node('expected-reps').value = state.expectedReplicates;
+  node('cmd-file').style.display = node('cmd-map').style.display = state.raw.length ? 'flex' : 'none';
+  node('file-name').textContent = state.sourceName;
+  node('file-meta').textContent = state.raw.length + (en ? ' rows · ' : ' แถว · ') + state.cols.length + (en ? ' columns' : ' คอลัมน์');
+  node('cmd-map-text').textContent = mapped ? (en ? 'Columns mapped' : 'จับคู่คอลัมน์แล้ว') : (en ? 'Pending' : 'รอจับคู่');
+  node('cmd-map').querySelector('a').textContent = mapped ? (en ? 'Edit' : 'แก้ไข') : (en ? 'Map columns' : 'จับคู่คอลัมน์');
+  node('btn-importcfg').disabled = !state.raw.length;
+  node('btn-run').disabled = node('btn-exportcfg').disabled = !mapped;
+  node('btn-export').disabled = !state.analyzed;
+  if (mapped) runDQ(t);
+  else node('dq-wrap').replaceChildren();
 }
 
-export function handleFile(t, file) {
+function analyzeMapped(t) {
+  runAnalysis(t);
+  syncFileControls(t);
+  renderDashboard(t);
+}
+
+function loadRows(t, data, name) {
+  if (!data.length) {
+    alert(LANG === 'en' ? 'No data rows in the first sheet.' : 'ไม่พบแถวข้อมูลในชีตแรก');
+    return;
+  }
+  flushPending(t);
+  setRaw(t, data, name);
+  document.querySelector('#page-' + t + ' .view-nav-btn')?.click();
+  syncFileControls(t);
+  renderDashboard(t);
+  showColumnMappingScreen(t, { onConfirm: () => analyzeMapped(t) });
+}
+
+const pending = new Map();
+export async function handleFile(t, file) {
   if (!file) return;
-  const reader = new FileReader();
-  const isCSV = file.name.endsWith('.csv');
-  reader.onload = e => {
-    try {
-      // raw:true for CSV only — without it, SheetJS's per-cell type-guessing
-      // can silently mangle ambiguous text like "<0.02" into a bogus date
-      // serial number (confirmed: "<0.01" parses fine as text but "<0.02"
-      // gets guessed as a date and corrupted to 36557). XLSX/XLS files carry
-      // real cell types from the binary format, so they don't need this.
-      const wb = isCSV ? XLSX.read(e.target.result, { type: 'binary', raw: true }) : XLSX.read(e.target.result, { type: 'array' });
-      const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-      setRaw(t, data);
-      afterDataLoaded(t, { name: file.name, sub: `${data.length} ${LANG === 'en' ? 'rows' : 'แถว'} · ${getState(t).cols.length} cols` });
-    } catch (err) {
-      alert((LANG === 'en' ? 'Load failed: ' : 'ไม่สามารถนำเข้าไฟล์ได้: ') + err.message);
-    }
-  };
-  isCSV ? reader.readAsBinaryString(file) : reader.readAsArrayBuffer(file);
+  const request = Symbol();
+  pending.set(t, request);
+  try {
+    const buffer = await file.arrayBuffer();
+    if (pending.get(t) !== request) return;
+    const all = readRows(XLSX, file.name, buffer);
+    const selected = moduleRows(all, t);
+    const label = t === 'sea' ? 'Seawater' : 'Sediment';
+    if (selected !== all && !confirm(LANG === 'en'
+      ? `This file contains both Seawater and Sediment. Import only ${label} (${selected.length} of ${all.length} rows) to keep units separate?`
+      : `ไฟล์มีทั้งน้ำทะเลและตะกอน ต้องการนำเข้าเฉพาะ ${label} จำนวน ${selected.length} จาก ${all.length} แถว เพื่อแยกหน่วยวัดหรือไม่`)) return;
+    loadRows(t, selected, file.name);
+  } catch (err) {
+    if (pending.get(t) === request) alert((LANG === 'en' ? 'Load failed: ' : 'ไม่สามารถนำเข้าไฟล์ได้: ') + err.message);
+  }
 }
 
 export function loadDemoInto(t, data, meta) {
-  setRaw(t, data);
-  afterDataLoaded(t, meta);
+  pending.delete(t);
+  loadRows(t, data, meta.name);
 }
 
 // ── Data Quality check ───────────────────────────────────────────────────
@@ -235,8 +254,15 @@ export function wireEvents(t, { loadDemo, downloadTemplate, doExport }) {
   const el = document.getElementById(`page-${t}`);
   if (!el) return;
 
+  wireProjects(t, () => {
+    pending.delete(t);
+    el.querySelector('[data-view-btn="dashboard"]').click();
+    runAnalysis(t);
+    syncFileControls(t);
+    renderDashboard(t);
+  });
   const fi = document.getElementById(`${t}-fi`);
-  fi.addEventListener('change', () => handleFile(t, fi.files[0]));
+  fi.addEventListener('change', () => { handleFile(t, fi.files[0]); fi.value = ''; });
   document.getElementById(`${t}-btn-upload`).addEventListener('click', () => fi.click());
 
   el.querySelectorAll(`[data-demo="${t}"]`).forEach(btn => btn.addEventListener('click', () => loadDemo(t)));
@@ -253,10 +279,7 @@ export function wireEvents(t, { loadDemo, downloadTemplate, doExport }) {
     e.preventDefault();
     showColumnMappingScreen(t, {
       prefill: getState(t).colMap,
-      onConfirm: () => {
-        runAnalysis(t, () => renderDashboard(t));
-        runDQ(t);
-      },
+      onConfirm: () => analyzeMapped(t),
     });
   }));
 
@@ -267,20 +290,16 @@ export function wireEvents(t, { loadDemo, downloadTemplate, doExport }) {
     e.target.value = '';
     if (!f) return;
     importConfigTemplate(t, f, (draft, json) => {
-      if (json.standardsLibrary) setStandards(t, json.standardsLibrary);
-      if (json.refMap) setRefMap(t, json.refMap);
-      if (json.baselineMap) setBaselineMap(t, json.baselineMap);
-      if (json.depthSummaryMethod) setDepthSummaryMethod(t, json.depthSummaryMethod);
-      if (json.cmpSettings) setCmpSettings(t, json.cmpSettings);
-      if (json.customCmp) setCustomCmp(t, json.customCmp);
       showColumnMappingScreen(t, {
         prefill: draft,
         onConfirm: () => {
-          document.getElementById(`${t}-cmd-map`).style.display = 'flex';
-          document.getElementById(`${t}-btn-run`).disabled = false;
-          document.getElementById(`${t}-btn-exportcfg`).disabled = false;
-          runAnalysis(t, () => renderDashboard(t));
-          runDQ(t);
+          if (json.standardsLibrary) setStandards(t, json.standardsLibrary);
+          if (json.refMap) setRefMap(t, json.refMap);
+          if (json.baselineMap) setBaselineMap(t, json.baselineMap);
+          if (json.depthSummaryMethod) setDepthSummaryMethod(t, json.depthSummaryMethod);
+          if (json.cmpSettings) setCmpSettings(t, json.cmpSettings);
+          if (json.customCmp) setCustomCmp(t, json.customCmp);
+          analyzeMapped(t);
         },
       });
     });
@@ -300,6 +319,9 @@ export function wireEvents(t, { loadDemo, downloadTemplate, doExport }) {
   wireCmdMenu(t);
   wireViewNav(t);
 
+  // Language switches rebuild the controls but reuse this page element.
+  if (el.dataset.analysisEvents) return;
+  el.dataset.analysisEvents = '1';
   window.addEventListener('aer-standards-changed', e => {
     if (e.detail?.t !== t) return;
     runAnalysis(t, () => renderDashboard(t));

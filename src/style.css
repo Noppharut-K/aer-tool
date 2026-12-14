@@ -1338,3 +1338,59 @@ body.dark .locsum-autotag{color:#1a1d27;}
 .ovf-empty{padding:6px 4px;font-size:12px;color:var(--text3);}
 .ovf-reset{background:none;border:0;padding:0;font:inherit;font-size:12.5px;color:var(--accent-deep);cursor:pointer;text-decoration:underline;}
 .ovf-note{font-size:11.5px;color:var(--text3);}
+
+.tc:focus-visible { outline: 3px solid var(--text); outline-offset: 4px; }
+.tc-progress {
+  margin-top: auto;
+  padding: 4px 10px;
+  border-radius: 16px;
+  background: var(--bg2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aer-projects,.aer-panel { margin:10px 0; color:var(--text); font-size:13px; }
+.aer-projects summary,.aer-panel summary { cursor:pointer; font-weight:700; width:fit-content; padding:5px 0; }
+.aer-panel { background:var(--white); border:1px solid var(--border); border-radius:14px; padding:12px 17px; }
+.aer-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:5px 0; }
+.aer-projects :is(input,select),.aer-panel textarea { max-width:100%; font:inherit; color:var(--text); background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:8px; }
+.aer-panel textarea { width:100%; display:block; margin:10px 0; line-height:1.65; resize:vertical; }
+.aer-panel small,.aer-projects small { color:var(--text2); font-size:12px; }
+.aer-panel .s0 { --tone:#199785; }
+.aer-panel .s1 { --tone:#db6841; }
+.aer-panel .s2 { --tone:#8999ae; }
+.aer-stat::before { content:''; display:inline-block; width:9px; height:9px; background:var(--tone); margin-right:6px; border-radius:50%; }
+.aer-track { display:flex; height:7px; border-radius:6px; overflow:hidden; margin:10px 0; }
+.aer-track i { background:var(--tone); }
+.aer-panel [data-suggestion] { white-space:pre-wrap; padding:12px; background:var(--bg2); border-radius:10px; }
+
+/* The main summary can contain long report sections. Its labels belong to the
+   row at the top, not to the report or min–max table below it. */
+.locsum-body{container:location-summary / inline-size}
+.locsum-body>.table-scroll,.locsum-mmbox>.table-scroll{overflow:auto}
+.locsum-table>thead>tr>th{position:static;white-space:normal}
+.locsum-table>tbody>tr>td{overflow-wrap:anywhere}
+.locsum-table td.locsum-exc-col{min-width:170px}
+@container location-summary (max-width:1100px){
+  .locsum-table,.locsum-table>tbody,.locsum-table>tbody>tr,.locsum-table>tbody>tr>td{display:block;width:100%;min-width:0;max-width:none;box-sizing:border-box}
+  .locsum-table>thead{display:none}
+  .locsum-table>tbody>tr:has(>td.locsum-loc){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--bg);border-bottom:1px solid var(--border)}
+  .locsum-table>tbody>tr>td:is(.locsum-loc,.locsum-stdc,.locsum-exc-col,.locsum-yr,.locsum-n,.locsum-fold,.locrep-cell){width:auto;min-width:0;max-width:none;white-space:normal;border:0}
+  .locsum-table>tbody>tr>td.locsum-loc{grid-column:1/-1;font-size:18px}
+  .locsum-table>tbody>tr>td.locsum-fold{grid-column:1/-1}
+  .locsum-table .locsum-memb,.locsum-table td.locsum-n .locsum-sub{max-width:none;min-width:0}
+  .locsum-table td[data-label]::before{content:attr(data-label);display:block;color:var(--text3);font:12px var(--font);margin-bottom:3px}
+  .locsum-table td.locrep-cell{align-self:center}
+  .locsum-table td.locsum-exc-col{grid-column:1/-1;order:1}
+  .locsum-table .locsum-st{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+  .locsum-table tr.locsum-hid>td.locrep-cell{grid-column:1/-1}
+  .locsum-table tr.locsum-hid .locsum-btns{justify-content:flex-start}
+  .locsum-table .locsum-auto{padding:12px}
+}
+@container location-summary (max-width:550px){
+  .locsum-table>tbody>tr:has(>td.locsum-loc){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .locsum-table>tbody>tr>td:is(.locsum-yr,.locrep-cell){grid-column:1/-1}
+  .locsum-table>tbody>tr>td.locsum-yr::before{display:inline;margin-right:6px}
+  .locsum-table td.locsum-exc-col .chip{white-space:normal}
+}

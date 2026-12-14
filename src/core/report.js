@@ -11,7 +11,7 @@
 
 import { getState, getKnownParams, getStandardsFor, getCmpSettings, getDepthSummaryMethod, getRefMap, getBaselineMap } from './state.js';
 import { getStationLevelValues, getLocationLevelValues, compareCustom } from './comparisons.js';
-import { calcStat } from './analysis.js';
+import { calcStat, medianOfSorted } from './analysis.js';
 
 const GRAIN_ROWKEY = { station: 'st', location: 'loc' };
 
@@ -202,8 +202,7 @@ function medianByParam(rows) {
   const out = new Map();
   by.forEach((vals, pk) => {
     if (vals.length < SUSP_MIN_N) return;
-    const v = vals.sort((a, b) => a - b), m = v.length >> 1;
-    out.set(pk, v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2);
+    out.set(pk, medianOfSorted(vals.sort((a, b) => a - b)));
   });
   return out;
 }

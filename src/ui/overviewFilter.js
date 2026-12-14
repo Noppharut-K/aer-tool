@@ -75,6 +75,14 @@ export function isFiltered(t) {
   return !!(f && FIELDS.some(F => f.pick[F.k]));
 }
 
+export function savedPicks(t) {
+  return structuredClone(FLT[t]?.pick ?? NO_PICK());
+}
+
+export function restorePicks(t, pick) {
+  FLT[t] = { raw: getState(t).raw, pick: pick ?? NO_PICK() };
+}
+
 function valuesOf(t) {
   const rows = getState(t).rows;
   return Object.fromEntries(FIELDS.map(F => [F.k, [...new Set(rows.map(r => r[F.k]).filter(v => v != null).map(String))].sort(natural)]));
@@ -94,6 +102,7 @@ export function renderOverviewFilter(t, onChange) {
   const el = document.getElementById(`${t}-ovf`);
   if (!el) return;
   const state = getState(t);
+  if (FLT[t]?.raw !== state.raw) delete FLT[t];
   if (!OVF_TYPES.includes(t) || !state.analyzed || !state.rows.length) { el.innerHTML = ''; return; }
   const isEN = LANG === 'en';
   const vals = valuesOf(t);
@@ -107,7 +116,7 @@ export function renderOverviewFilter(t, onChange) {
       const s = new Set(vals[k].filter(v => old.has(v)));
       return s.size === vals[k].length ? null : s;
     };
-    f = FLT[t] = { sig, vals, pick: Object.fromEntries(FIELDS.map(F => [F.k, keep(F.k)])) };
+    f = FLT[t] = { raw: state.raw, sig, vals, pick: Object.fromEntries(FIELDS.map(F => [F.k, keep(F.k)])) };
     el.innerHTML = '';
   }
   if (el.firstChild && el.dataset.lang === LANG) { refreshLabels(t); return; }

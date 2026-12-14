@@ -1,7 +1,10 @@
+import {bioRoundup0,bioDominant,bioMeanDefined,sampleIndices,invalidBioRow} from '../core/bioStats.js';
 /**
  * buildBioPage.js — Biology Calculator
  * Migrated from AER_Program.html
  */
+import { bioNavigation, simplifyBio } from './bioSimple.js';
+import { flushPending } from './recovery.js';
 import { LANG, L } from '../utils/lang.js';
 import { bioWideInit, bioWideFile, bioWideFromWorkbook, bioWideLooksWide } from './bioWideImport.js';
 
@@ -54,81 +57,10 @@ export function buildBioPage(el) {
     var btn = document.getElementById('bio-btn-'+k);
     if(btn) btn.addEventListener('click', function(){ switchBioTab(k, btn); });
   });
+  if (document.body.classList.contains('v5')) bioNavigation(el, BIO_CFG);
 }
 
 /* ── Calculation helpers ── */
-function bioRoundup0(x){
-  x = parseFloat(x);
-  if(isNaN(x)) return 0;
-  /* Trim to 15 significant digits first, as Excel's ROUNDUP does — a mean
-     of thirds that is exactly 980 can sum to 980.0000000000001 in floating
-     point, which a bare Math.ceil would push up to 981. */
-  x = Number(x.toPrecision(15));
-  return x>=0 ? Math.ceil(x) : Math.floor(x);
-}
-
-function bioDominant(densMap){
-  /* densMap = {name: density} */
-  var max = -Infinity, tops=[];
-  Object.keys(densMap).forEach(function(k){
-    var v=parseFloat(densMap[k])||0;
-    if(v>max){max=v;tops=[k];}
-    else if(v===max&&v>0) tops.push(k);
-  });
-  return max>0 ? tops.join(' / ') : '';
-}
-
-/* Margalef d = (S − 1) / ln N — the plain formula, as in the lab workbooks, so a
-   single taxon (S = 1) gives d = 0 (see the Method tab); only ln N = 0 (N = 1)
-   is undefined. */
-function bioMargalef(S, N){
-  var lnN = Math.log(N);
-  return lnN !== 0 ? (S-1)/lnN : NaN;
-}
-
-/* Mean of the defined values (NaN = index undefined for that sample) */
-function bioMeanDefined(arr){
-  var v = arr.filter(function(x){ return !isNaN(x); });
-  return v.length ? v.reduce(function(a,b){ return a+b; }, 0)/v.length : NaN;
-}
-
-function bioCalcIndices(densities, groups){
-  /* densities: array of numbers, groups: array of group strings (phylum/order) */
-  var paired = densities.map(function(d,i){return{d:parseFloat(d)||0,g:groups?String(groups[i]||''):'ALL'};}).filter(function(x){return x.d>0;});
-  var S = paired.length;
-  if(S===0) return {N:NaN,S:0,H:NaN,R:NaN,E:NaN};
-  /* group sum then roundup then total N */
-  var gSum = {};
-  paired.forEach(function(x){ gSum[x.g]=(gSum[x.g]||0)+x.d; });
-  var N = Object.values(gSum).reduce(function(a,v){return a+bioRoundup0(v);},0);
-  if(N<=0) return {N:NaN,S:0,H:NaN,R:NaN,E:NaN};
-  var p = paired.map(function(x){return x.d/N;}).filter(function(v){return v>0;});
-  var H = -p.reduce(function(a,pi){return a+pi*Math.log(pi);},0) || 0; /* || 0: no "-0" when S = 1 */
-  var R = bioMargalef(S, N);
-  var E = S>1 ? H/Math.log(S) : NaN;
-  return {N:N,S:S,H:H,R:R,E:E};
-}
-
-function bioCalcIndicesDirect(densities){
-  /* Phytoplankton, Zooplankton, Fish Larvae, Larvae: N = sum of densities directly */
-  var dens = densities.map(function(d){return parseFloat(d)||0;}).filter(function(d){return d>0;});
-  var S = dens.length;
-  if(S===0) return {N:NaN,S:0,H:NaN,R:NaN,E:NaN};
-  var N = dens.reduce(function(a,v){return a+v;},0);
-  var p = dens.map(function(d){return d/N;}).filter(function(v){return v>0;});
-  var H = -p.reduce(function(a,pi){return a+pi*Math.log(pi);},0) || 0; /* || 0: no "-0" when S = 1 */
-  var R = bioMargalef(S, N);
-  var E = S>1 ? H/Math.log(S) : NaN;
-  return {N:N,S:S,H:H,R:R,E:E};
-}
-
-/* N for the diversity indices: Phytoplankton, Zooplankton, Fish Larvae and
-   Larvae follow the lab workbooks (Diver sheets), where N is the plain sum of
-   densities; Benthos rounds each Phylum up before summing. */
-function bioIndicesFor(mod, dens, grps){
-  return (mod==='benthos') ? bioCalcIndices(dens, grps) : bioCalcIndicesDirect(dens);
-}
-
 /* Station / taxon / file values go into table HTML — escape them so a name
    with "<" or "&" shows as text instead of being parsed as markup */
 function bioEsc(v){
@@ -187,6 +119,16 @@ function bioResultTable(cols, rows){
 }
 
 /* ── Main Calculate ── */
+function checkBioRows(mod, rows, ...columns) {
+  const i = invalidBioRow(rows, ...columns);
+  if (i === -1) return true;
+  bioResetResults(mod, false);
+  bioErr(mod, LANG === 'en'
+    ? `Check selected row ${i+1}. Check station, replicate, taxonomy and non-negative numeric density.`
+    : `ตรวจสอบข้อมูลลำดับที่ ${i+1} หลังกรอง โปรดตรวจสถานี เลขซ้ำ กลุ่มและชื่อสิ่งมีชีวิต รวมถึงความหนาแน่นที่ต้องเป็นตัวเลขไม่ติดลบ`);
+  return false;
+}
+
 function bioCalculate(mod){
   var rows = bioGetFilteredRows(mod);
   if(!rows.length){ bioErr(mod,'ไม่พบข้อมูลภายหลังการกรอง (filter)'); return; }
@@ -207,6 +149,7 @@ function bioCalculate(mod){
     return;
   }
 
+  if (!checkBioRows(mod,rows,colSt,colRep,colDen,colLvl1,colLvl2)) return;
   /* Get grouping meta (loc or year+proj+loc) */
   function getMeta(r){
     var parts=[];
@@ -243,14 +186,14 @@ function bioCalculate(mod){
 
   Object.keys(byMeta).forEach(function(metaKey){
     var grpRows = byMeta[metaKey].rows;
-    var stations = [...new Set(grpRows.map(function(r){return String(r[colSt]||'').trim();}))].sort();
+    var stations = [...new Set(grpRows.map(function(r){return String(r[colSt]??'').trim();}))].sort();
     var lvl1s = allLvl1s;
 
     /* ── Station mean density per lvl1+lvl2 (pivot fill=0) ── */
     /* pivot: {station: {lvl2: {rep: density}}} */
     var pivot = {};
     grpRows.forEach(function(r){
-      var st=String(r[colSt]||'').trim(), rep=String(r[colRep]||'').trim(),
+      var st=String(r[colSt]??'').trim(), rep=String(r[colRep]??'').trim(),
           lv1=String(r[colLvl1]||'').trim(), lv2=String(r[colLvl2]||'').trim(),
           den=parseFloat(r[colDen])||0;
       if(!st||!rep||!lv1||!lv2||den<0) return;
@@ -268,7 +211,7 @@ function bioCalculate(mod){
       if(!pivot[st]) return;
       /* count total replicates for this station */
       var allRepsForSt = new Set();
-      grpRows.forEach(function(r){ if(String(r[colSt]||'').trim()===st) allRepsForSt.add(String(r[colRep]||'').trim()); });
+      grpRows.forEach(function(r){ if(String(r[colSt]??'').trim()===st) allRepsForSt.add(String(r[colRep]??'').trim()); });
       var nReps = allRepsForSt.size || 1;
       Object.keys(pivot[st]).forEach(function(k){
         var parts=k.split('|||'), lv1=parts[0], lv2=parts[1];
@@ -334,12 +277,10 @@ function bioCalculate(mod){
     stations.forEach(function(st){
       repIndices[st]=[];
       /* get all reps for this station */
-      var stReps = [...new Set(grpRows.filter(function(r){return String(r[colSt]||'').trim()===st;}).map(function(r){return String(r[colRep]||'').trim();}))];
+      var stReps = [...new Set(grpRows.filter(function(r){return String(r[colSt]??'').trim()===st;}).map(function(r){return String(r[colRep]??'').trim();}))];
       stReps.forEach(function(rep){
-        var repRows = grpRows.filter(function(r){return String(r[colSt]||'').trim()===st&&String(r[colRep]||'').trim()===rep;});
-        var dens = repRows.map(function(r){return parseFloat(r[colDen])||0;});
-        var grps = colLvl1 ? repRows.map(function(r){return String(r[colLvl1]||'').trim();}) : null;
-        var idx = bioIndicesFor(mod, dens, grps);
+        var repRows = grpRows.filter(function(r){return String(r[colSt]??'').trim()===st&&String(r[colRep]??'').trim()===rep;});
+        var idx = sampleIndices(mod,repRows,colLvl1,colLvl2,colDen);
         repIndices[st].push(idx);
       });
     });
@@ -392,7 +333,7 @@ function bioCalculate(mod){
         classes.forEach(function(cls){
           var clsVals = stations.map(function(st){
             return new Set(grpRows.filter(function(r){
-              return String(r[colSt]||'').trim()===st &&
+              return String(r[colSt]??'').trim()===st &&
                      String(r[colLvl1]||'').trim()===lv1 &&
                      String(r[colCls]||'').trim()===cls &&
                      (parseFloat(r[colDen])||0)>0;
@@ -463,7 +404,10 @@ function bioCalculate(mod){
     cols = bioAddMinMax(cols, rows2, stations.length);
 
     /* ── Store for export ── */
-    BIO[mod].calc[metaKey] = {cols:cols, rows:rows2};
+    BIO[mod].calc[metaKey] = {cols:cols, rows:rows2, chart:{
+      stations, density:totalDenSt, count:totalTaxaLoc, total:totalDenLoc,
+      h:locH, indices:stations.map(st=>stIndices[st]), dominant:Object.entries(dmLoc)
+    }};
 
     /* ── Render table ── */
     var metaParts = metaKey.split('||');
@@ -472,6 +416,7 @@ function bioCalculate(mod){
   });
 
   if(!Object.keys(byMeta).length) bioErr(mod,'ไม่พบข้อมูลภายหลังการกรอง (filter)');
+  else bioTaxSummary(mod);
 }
 
 /* ── Export Excel ── */
@@ -577,7 +522,7 @@ function bioSheetFromAoa(aoa, merges){
   return ws;
 }
 
-function bioExport(mod){
+function bioWorkbook(mod){
   var calc = BIO[mod].calc;
   if(!calc||!Object.keys(calc).length){ bioErr(mod,'กรุณากด Calculate เพื่อคำนวณผลก่อนดำเนินการต่อ'); return; }
   var meta = BIO[mod].calcMeta || {};
@@ -589,6 +534,12 @@ function bioExport(mod){
     }), meta);
     XLSX.utils.book_append_sheet(wb, bioSheetFromAoa(t.aoa, t.merges), bioSheetName(wb, g.name));
   });
+  return wb;
+}
+
+function bioExport(mod){
+  const wb = bioWorkbook(mod);
+  if(!wb) return;
   var fname = bioFname(mod)+'_Results_'+new Date().toISOString().slice(0,10)+'.xlsx';
   XLSX.writeFile(wb, fname);
 }
@@ -611,6 +562,7 @@ function bioResetResults(mod, closeWide) {
 function bioLoadDemo(mod) {
   var data = BIO_DEMO[mod];
   if(!data) return;
+  flushPending(mod);
   bioResetResults(mod, true);
   BIO[mod].src = data;
   BIO[mod].raw = data;
@@ -766,15 +718,15 @@ function bioTaxSummary(mod) {
   }
   var repsBySt = {}; /* from all filtered rows, zero-density ones included */
   rows.forEach(function(r){
-    var rep=String(r[colRep]||'').trim();
-    if(!rep || !String(r[colSt]||'').trim()) return;
+    var rep=String(r[colRep]??'').trim();
+    if(!rep || !String(r[colSt]??'').trim()) return;
     var k=stKey(r);
     (repsBySt[k]=repsBySt[k]||{})[rep]=1;
   });
   function getStMean(grpRows) {
     var pivot = {};
     grpRows.forEach(function(r){
-      var st=String(r[colSt]||'').trim(), rep=String(r[colRep]||'').trim(),
+      var st=String(r[colSt]??'').trim(), rep=String(r[colRep]??'').trim(),
           lv2=colLvl2?String(r[colLvl2]||'').trim():'?',
           den=parseFloat(r[colDen])||0;
       if(!st||!rep||den<0) return;
@@ -940,13 +892,6 @@ function bioExportTax(mod) {
   XLSX.writeFile(wb, bioFname(mod)+'_TaxSummary_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
-/* Update bioCalculate to also run taxonomy summary */
-var _origBioCalc = bioCalculate;
-bioCalculate = function(mod) {
-  _origBioCalc(mod);
-  bioTaxSummary(mod);
-};
-
 /* === EXCEL TEMPLATE DOWNLOAD === */
 /* Unified "EcoData" header — matches the lab's real data files, same
    30 columns across all 4 Bio modules (Benthos/Phyto/Zoo/Larvae) */
@@ -1006,13 +951,11 @@ var BIO_DEMO=(function(){
     {Phylum:'Ostracoda',   Taxon:'Cypridina sp.'},
   ];
   var LARVAE_TAXA=[
-    {Order:'Decapoda',   Family:'Penaeidae'},
-    {Order:'Decapoda',   Family:'Sergestidae'},
-    {Order:'Decapoda',   Family:'Portunidae'},
-    {Order:'Mysidacea',  Family:'Mysidae'},
-    {Order:'Amphipoda',  Family:'Gammaridae'},
     {Order:'Clupeiformes',Family:'Clupeidae'},
-    {Order:'Perciformes', Family:'Sciaenidae'},
+    {Order:'Clupeiformes',Family:'Engraulidae'},
+    {Order:'Atheriniformes',Family:'Atherinidae'},
+    {Order:'Anguilliformes',Family:'Congridae'},
+    {Order:'Pleuronectiformes',Family:'Soleidae'},
   ];
 
   var LOCS=['Loc-A','Loc-B'];
@@ -1030,7 +973,7 @@ var BIO_DEMO=(function(){
     return Math.max(5, Math.round(base*(0.65+s/100)));
   }
 
-  var benthos=[], phyto=[], zoo=[], larvae=[];
+  var benthos=[], phyto=[], zoo=[], larvae=[], larvae2=[];
 
   LOCS.forEach(function(loc){
     STS[loc].forEach(function(st){
@@ -1050,10 +993,14 @@ var BIO_DEMO=(function(){
             zoo.push({Year:String(yr),Project:'EIA-Demo',Location:loc,Station:st,Replicate:rep,
               Phylum:tx.Phylum,Taxon:tx.Taxon,Density:d(base,yr,st,tx.Taxon)});
           });
+          [['Arthropoda','Zoea'],['Mollusca','Veliger'],['Annelida','Trochophore'],['Arthropoda','Nauplius']].forEach(function(pair,i){
+            larvae2.push({Year:String(yr),Project:'EIA-Demo',Location:loc,Station:st,Replicate:rep,
+              Phylum:pair[0],Taxon:pair[1],Density:d(25+i*14+Number(rep),yr,st,pair[1])});
+          });
           /* larvae: 3-5 taxa */
           var nLarv=3+((yr+parseInt(st.slice(-2)))%3);
           LARVAE_TAXA.slice(0,nLarv).forEach(function(tx){
-            var base=tx.Order==='Decapoda'?300:tx.Order==='Mysidacea'?100:80;
+            var base=tx.Order==='Clupeiformes'?300:80;
             larvae.push({Year:String(yr),Project:'EIA-Demo',Location:loc,Station:st,Replicate:rep,
               Order:tx.Order,Family:tx.Family,Density:d(base,yr,st,tx.Family)});
           });
@@ -1073,9 +1020,7 @@ var BIO_DEMO=(function(){
     });
   });
 
-  /* Larvae2 ("Larvae") reuses Benthos's demo data — same Phylum-based
-     taxa, though its N for the indices is a direct sum (see bioIndicesFor) */
-  return {benthos:benthos, phyto:phyto, zoo:zoo, larvae:larvae, larvae2:benthos};
+  return {benthos,phyto,zoo,larvae,larvae2};
 })();
 
 
@@ -1186,6 +1131,14 @@ function initBioModule(mod) {
   h.push('<div id="bio-byrep-'+mod+'" class="bio-result" style="display:none"></div>');
 
   pane.innerHTML = h.join('');
+  if (document.body.classList.contains('v5')) {
+    simplifyBio(pane, mod, BIO[mod], () => bioGetFilteredRows(mod), () => bioResetResults(mod, false), {
+      workbook:()=>bioWorkbook(mod),
+      load: data => bioLoadRows(mod,data.raw,data.sourceName,data.fields,data.sourceName),
+      updateFilters:()=>bioUpdateFilters(mod),
+      unit:BIO_CFG[mod].unit
+    });
+  }
 }
 
 
@@ -1200,7 +1153,7 @@ function bioLoadFile(mod, input) {
     try {
       var wb = XLSX.read(e.target.result, {type:'array'});
       BIO[mod]._wb = wb;
-      BIO[mod].filename = file.name;
+      BIO[mod]._pendingName = file.name;
       if(wb.SheetNames.length === 1){
         bioLoadSheet(mod, wb.SheetNames[0]);
       } else {
@@ -1249,12 +1202,13 @@ function bioLoadSheet(mod, sheetName) {
     var ws = wb.Sheets[sheetName];
     /* A lab report in wide format → continue in the Import Lab Report panel */
     if(bioWideLooksWide(ws)){
-      bioWideFromWorkbook(mod, wb, BIO[mod].filename, sheetName);
+      bioWideFromWorkbook(mod, wb, BIO[mod]._pendingName, sheetName);
       return;
     }
     var rows = XLSX.utils.sheet_to_json(ws, {defval:''});
     if(!rows.length) { bioErr(mod,'ไม่พบข้อมูลภายในไฟล์ที่นำเข้า'); return; }
-    bioLoadRows(mod, rows, BIO[mod].filename+' ['+sheetName+']', null);
+    const name = BIO[mod]._pendingName;
+    bioLoadRows(mod, rows, name+' ['+sheetName+']', null, name);
   } catch(ex) { bioErr(mod,'ไม่สามารถอ่านไฟล์ได้: '+ex.message); }
 }
 
@@ -1262,6 +1216,7 @@ function bioLoadSheet(mod, sheetName) {
    `map` ({selectKey: column}) overrides auto-detect — used by the lab report
    import, whose output columns are known exactly. */
 function bioLoadRows(mod, rows, label, map, filename) {
+  flushPending(mod);
   bioResetResults(mod, !map);
   BIO[mod].src = rows;
   BIO[mod].raw = rows;
@@ -1270,7 +1225,9 @@ function bioLoadRows(mod, rows, label, map, filename) {
   fi.textContent = '✓ '+label+' — '+rows.length.toLocaleString()+' rows';
   fi.style.display = 'block';
   document.getElementById('bio-err-'+mod).style.display = 'none';
-  var cols = Object.keys(rows[0]);
+  var headers = new Set();
+  rows.forEach(row => Object.keys(row).forEach(key => headers.add(key)));
+  var cols = Array.from(headers);
   bioPopulateCols(mod, cols);
   document.getElementById('bio-mapping-'+mod).style.display = 'block';
   bioAutoDetect(mod, cols);
@@ -1560,14 +1517,14 @@ function bioGetFilteredRows(mod) {
       var nSlider = document.querySelector('#bio-rep-ctrl-'+mod+' input[type=range]');
       if(nSlider){
         var n = parseInt(nSlider.value);
-        var allReps = [...new Set(rows.map(function(r){return String(r[repCol]||'').trim();}).filter(Boolean))].sort(function(a,b){return parseFloat(a)-parseFloat(b)||a.localeCompare(b);});
+        var allReps = [...new Set(rows.map(function(r){return String(r[repCol]??'').trim();}).filter(Boolean))].sort(function(a,b){return parseFloat(a)-parseFloat(b)||a.localeCompare(b);});
         var chosen = allReps.slice(0,n);
-        rows = rows.filter(function(r){ return chosen.includes(String(r[repCol]||'').trim()); });
+        rows = rows.filter(function(r){ return chosen.includes(String(r[repCol]??'').trim()); });
       }
     } else if(modeVal==='pick'){
       var picked = bioPicked('bio-rep-pick-'+mod);
       if(picked){
-        rows = rows.filter(function(r){ return picked.includes(String(r[repCol]||'').trim()); });
+        rows = rows.filter(function(r){ return picked.includes(String(r[repCol]??'').trim()); });
       }
     }
   }
@@ -1583,7 +1540,7 @@ function bioRepChange(mod) {
   var raw = BIO[mod].raw;
   var repCol = (document.getElementById('bio-rep-'+mod)||{}).value||'';
   if(!raw||!repCol){ ctrl.innerHTML=''; return; }
-  var repVals = [...new Set(raw.map(function(r){return String(r[repCol]||'').trim();}).filter(Boolean))].sort(function(a,b){return parseFloat(a)-parseFloat(b)||a.localeCompare(b);});
+  var repVals = [...new Set(raw.map(function(r){return String(r[repCol]??'').trim();}).filter(Boolean))].sort(function(a,b){return parseFloat(a)-parseFloat(b)||a.localeCompare(b);});
   if(mode.value==='n'){
     ctrl.innerHTML = '<input type="range" min="1" max="'+repVals.length+'" value="'+repVals.length+'" style="width:120px" oninput="this.nextElementSibling.textContent=this.value"> <span>'+repVals.length+'</span>';
   } else if(mode.value==='pick'){
@@ -1630,6 +1587,7 @@ function bioCalculateByRep(mod) {
     return;
   }
 
+  if (!checkBioRows(mod,rows,colSt,colRep,colDen,colLvl1,colLvl2)) return;
   /* Get meta key */
   function getMeta(r){
     var parts=[];
@@ -1660,9 +1618,9 @@ function bioCalculateByRep(mod) {
 
   Object.keys(byMeta).forEach(function(metaKey){
     var grpRows = byMeta[metaKey].rows;
-    var stations = [...new Set(grpRows.map(function(r){return String(r[colSt]||'').trim();}))].sort();
+    var stations = [...new Set(grpRows.map(function(r){return String(r[colSt]??'').trim();}))].sort();
     /* numeric order (1, 2, 10), same comparator as the replicate filter */
-    var reps = [...new Set(grpRows.map(function(r){return String(r[colRep]||'').trim();}))].sort(function(a,b){return parseFloat(a)-parseFloat(b)||a.localeCompare(b);});
+    var reps = [...new Set(grpRows.map(function(r){return String(r[colRep]??'').trim();}))].sort(function(a,b){return parseFloat(a)-parseFloat(b)||a.localeCompare(b);});
 
     /* {lv1|||lv2: class} — first non-empty class seen, as in Calculate */
     var spCls = {};
@@ -1673,12 +1631,12 @@ function bioCalculateByRep(mod) {
     });
 
     reps.forEach(function(rep){
-      var repRows = grpRows.filter(function(r){return String(r[colRep]||'').trim()===rep;});
+      var repRows = grpRows.filter(function(r){return String(r[colRep]??'').trim()===rep;});
 
       /* Build pivot for this rep */
       var pivot = {};
       repRows.forEach(function(r){
-        var st=String(r[colSt]||'').trim();
+        var st=String(r[colSt]??'').trim();
         var lv1=String(r[colLvl1]||'').trim();
         var lv2=String(r[colLvl2]||'').trim();
         var den=parseFloat(r[colDen])||0;
@@ -1761,10 +1719,8 @@ function bioCalculateByRep(mod) {
       rows2.push({label:'Indices', vals:cols.map(function(){return '';}), sec:true});
       var stIdx = {};
       stations.forEach(function(st){
-        var stRepRows = repRows.filter(function(r){return String(r[colSt]||'').trim()===st;});
-        var dens = stRepRows.map(function(r){return parseFloat(r[colDen])||0;});
-        var grps = stRepRows.map(function(r){return String(r[colLvl1]||'').trim();});
-        stIdx[st] = bioIndicesFor(mod, dens, grps);
+        var stRepRows = repRows.filter(function(r){return String(r[colSt]??'').trim()===st;});
+        stIdx[st] = sampleIndices(mod,stRepRows,colLvl1,colLvl2,colDen);
       });
       var meanRepArr = bioMeanDefined;
       [["  Diversity (H')",'H'],['  Richness','R'],['  Evenness','E']].forEach(function(pair){
@@ -1913,8 +1869,8 @@ function bioGetMetaRow(mod, station, rep, year, zone) {
   var colZone = (document.getElementById('bio-zone-'+mod)||{}).value||'';
   /* Find first matching row */
   var match = raw.find(function(r){
-    var stMatch   = !colSt   || String(r[colSt]||'').trim()   === String(station).trim();
-    var repMatch  = !colRep  || String(r[colRep]||'').trim()  === String(rep).trim();
+    var stMatch   = !colSt   || String(r[colSt]??'').trim()   === String(station).trim();
+    var repMatch  = !colRep  || String(r[colRep]??'').trim()  === String(rep).trim();
     var yrMatch   = !colYear || !year || String(r[colYear]||'').trim() === String(year).trim();
     var zoneMatch = !colZone || !zone || String(r[colZone]||'').trim() === String(zone).trim();
     return stMatch && repMatch && yrMatch && zoneMatch;
