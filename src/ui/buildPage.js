@@ -3,6 +3,7 @@
  */
 
 import { LANG } from '../utils/lang.js';
+import { isClassic } from '../utils/version.js';
 import { TYPE_CFG } from '../core/standards.js';
 import { NO_TABLE } from './renders.js';
 
@@ -15,7 +16,7 @@ const ICONS = {
     (2026-11-28: the team found them too hard to use). Their code and panes
     stay; take a name out of the list to bring that tab back. */
 export const HIDDEN_VIEWS = { sed: ['refmap', 'comparison', 'report'], sea: ['refmap', 'comparison', 'report'] };
-export const isViewHidden = (t, v) => new URLSearchParams(location.search).get('v') !== '5' && (HIDDEN_VIEWS[t] || []).includes(v);
+export const isViewHidden = (t, v) => isClassic() && (HIDDEN_VIEWS[t] || []).includes(v);
 
 export function buildPage(t, el) {
   const cfg = TYPE_CFG[t];

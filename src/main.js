@@ -1,6 +1,7 @@
 import { progressLabel } from './core/importData.js';
 import './style.css';
 import { LANG, setLang } from './utils/lang.js';
+import { isClassic } from './utils/version.js';
 import { TYPE_CFG } from './core/standards.js';
 import { getDemoData, DEMO_STANDARDS, DEMO_REFMAP, DEMO_BASELINEMAP, DEMO_CUSTOM_CMP } from './data/demo.js';
 import { getState, getStandards, addStandard, setRefMap, setBaselineMap, addCustomCmp, setStatsMethod, updateCmpSettings } from './core/state.js';
@@ -182,6 +183,13 @@ function updateThemeBtn() {
 
 initTheme();
 
-if (new URLSearchParams(location.search).get('v') === '5') {
-  import('./ui/v5.js').then(({ initV5 }) => initV5());
+// Reveal the home page only once the selected UI is ready.
+function revealHome() {
+  document.getElementById('page-home').style.removeProperty('visibility');
+}
+
+if (isClassic()) {
+  revealHome();
+} else {
+  import('./ui/v5.js').then(({ initV5 }) => initV5()).finally(revealHome);
 }

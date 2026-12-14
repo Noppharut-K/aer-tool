@@ -63,7 +63,7 @@ try {
 @media(max-width:530px){.aer5 #aer-backbar span{display:none}}
 @media print{#aer-backbar{display:none!important}}
 </style>`;
-  const bar = `<nav id="aer-backbar" aria-label="AER"><a href="../index.html"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>กลับหน้าหลัก AER</a><span>AER · Assisted Environmental Reporting</span></nav><script>if(new URLSearchParams(location.search).get('v')==='5'){document.documentElement.classList.add('aer5');document.querySelector('#aer-backbar a').href='../?v=5'}</script>`;
+  const bar = `<nav id="aer-backbar" aria-label="AER"><a href="../?v=4"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>กลับหน้าหลัก AER</a><span>AER · Assisted Environmental Reporting</span></nav><script>if(new URLSearchParams(location.search).get('v')==='5'){document.documentElement.classList.add('aer5');document.querySelector('#aer-backbar a').href='../'}</script>`;
 
   /* The single-file build inlines the whole app script inside <head>, and that
      script contains "</head>" / "<body>" text of its own (SheetJS HTML

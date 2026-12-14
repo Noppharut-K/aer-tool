@@ -33,7 +33,7 @@ function chrome() {
     group(tr('วิเคราะห์ข้อมูล','Analysis'),['sea','sed','bio'])+
     group(tr('รายงาน','Reporting'),['draft','rpt','ai'])+
     group(tr('เครื่องมือ','Tools'),['aq','settings'])+
-    '<a href="./" target="_blank" rel="noopener">'+tr('เปิดเวอร์ชันเดิม','Open classic')+' ↗</a>';
+    '<a href="./?v=4" target="_blank" rel="noopener">'+tr('เปิดเวอร์ชันเดิม','Open classic')+' ↗</a>';
   $('v-mode').textContent = advanced ? tr('ขั้นสูง','Advanced') : tr('พื้นฐาน','Basic');
   $('v-mode').setAttribute('aria-pressed',advanced);
   $('v-mode').title = tr('สลับโหมดพื้นฐาน / ขั้นสูง','Toggle Basic / Advanced');
