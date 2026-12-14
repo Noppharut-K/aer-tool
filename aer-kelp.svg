@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 130" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="a" x2=".25" y2="1"><stop stop-color="#d3f4cc"/><stop offset="1" stop-color="#56c0a3"/></linearGradient>
+<g id="plant"><path d="M0 0Q-12-22 0-53T-3-100M-5-22Q-25-30-25-48m22 44q23-14 24-35M1-58q18-12 19-25" fill="none" stroke="currentColor" stroke-width="3"/>
+<path fill="currentColor" d="M-5-18q-30-13-27-48 15 11 18 27zm1 15q25-14 29-56Q8-47 7-28zm5-50q31-20 24-50Q7-88 8-69zm-5 15q-22-17-18-48 19 14 18 48zm5-28q-18-30-5-54 8 33 5 54z"/></g>
+</defs>
+<path fill="url(#a)" d="M0 0h400v130H0z"/>
+<path fill="#fff" opacity=".17" d="M142 0h37L69 130H0zM194 0h16L100 130H80zM247 0h54l-95 130h-87z"/>
+<g color="#4baa8e"><use href="#plant" transform="translate(100 140) rotate(20) scale(.8)"/><use href="#plant" transform="translate(34 127) scale(1.1)"/><use href="#plant" transform="translate(292 136) rotate(-18) scale(.62)"/><use href="#plant" transform="translate(322 132) rotate(-10) scale(.84)"/></g>
+<g color="#1c806d"><use href="#plant" transform="translate(74 140) rotate(-18) scale(.87)"/><use href="#plant" transform="translate(115 141) rotate(20) scale(.43)"/><use href="#plant" transform="translate(351 142) rotate(-9) scale(1.25)"/></g>
+<g color="#115752"><use href="#plant" transform="translate(8 136) rotate(14) scale(.88)"/><use href="#plant" transform="translate(369 134) rotate(16) scale(1.04)"/><use href="#plant" transform="translate(323 152) rotate(-26) scale(.63)"/></g>
+<g transform="translate(207 55) rotate(-13)" fill="#135e58"><path d="M-44-2q-12-12-17-8t-1 12q5 5 18 3L0 2ZM-17-7q-1-27 30-36-3 19-18 35M-20 8Q-4 45 18 44L-1 5m23-11 25-5-16 14 12 14-25-6"/>
+<path fill="#267c67" stroke="#eff3bc" stroke-width="2" d="M-42 1Q-16-34 33 2-15 30-42 1Z"/>
+<path fill="none" stroke="#a8d59c" stroke-width="1.5" d="M-36 1h63m-46-15 5 15-7 13M3-12-2 1l5 12"/><circle fill="#d2efba" cx="-56" cy="-5" r="1.6"/></g>
+<path fill="#146859" d="M0 107q66 0 158 23H0zm225 23q111-32 175-17v17Z"/>
+<g stroke="white" fill="none" opacity=".75"><circle cx="131" cy="39" r="3"/><circle cx="124" cy="27" r="4"/><circle cx="280" cy="50" r="4"/><circle cx="288" cy="35" r="2"/></g>
+</svg>

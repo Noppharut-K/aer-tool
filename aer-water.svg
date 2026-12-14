@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 130" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="a" x2=".25" y2="1"><stop stop-color="#c7f5f5"/><stop offset="1" stop-color="#3496c0"/></linearGradient>
+<linearGradient id="b"><stop stop-color="#0c547f"/><stop offset="1" stop-color="#118aa7"/></linearGradient>
+<path id="fish" d="M0 0q12-11 26-1l9-6-2 6 2 6-9-6Q10 10 0 0"/>
+</defs>
+<path fill="url(#a)" d="M0 0h400v130H0z"/>
+<path fill="#fff" opacity=".24" d="M120 0h49L30 130H0zM179 0h9L60 130H42zM275 0h40L195 130h-86zM338 0h8L234 130h-25z"/>
+<path fill="#f4ffff" opacity=".6" d="M0 0h400v10Q370 5 330 12T243 9T177 12T90 8T0 13z"/>
+<path fill="none" stroke="#fff" opacity=".7" d="M0 22q35-10 76-5t78 2m58-4q29-3 49 1t78 2m-176 9 35-4m94 4 28-2"/>
+<g fill="#16668c"><use href="#fish" transform="translate(207 63) scale(.86)"/><use href="#fish" transform="translate(250 48) scale(.64)"/><use href="#fish" transform="translate(283 56) scale(.44)"/><use href="#fish" transform="translate(244 78) scale(.48)"/><use href="#fish" transform="translate(174 76) scale(.41)"/><use href="#fish" transform="translate(287 38) scale(.29)"/></g>
+<path fill="#278db0" d="M0 62Q58 53 118 88T285 96T400 77v53H0z"/>
+<path fill="url(#b)" d="M0 76q38-19 120 26t192-2q47-29 88-15v45H0Z"/>
+<g stroke="#105476" fill="none" stroke-linecap="round" stroke-width="5"><path d="M350 103q-17-28-9-46m4 33q-23 0-23-19m13 16-3-12m9-4q9 2 11-10m-3 34q18-5 16-26m-3 16 13-9"/></g>
+<path fill="#0d4969" d="M0 90q90 5 139 40H0zM224 130q75-15 102-31t74-7v38Z"/>
+<g stroke="#e4ffff" fill="none" opacity=".7"><circle cx="151" cy="60" r="4"/><circle cx="142" cy="48" r="2"/><circle cx="318" cy="56" r="2"/><circle cx="324" cy="44" r="3"/></g></svg>
