@@ -848,28 +848,77 @@ function bioTaxSummary(mod) {
   const locations = [...new Set(present.map(locationOf))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   function locationOf(row){ return String(row[colLoc]??'').trim(); }
   const preferred = colLoc || colSt || dimensions[0];
-  function choice(name,i,label,checked){
-    return '<label><input type="checkbox" name="'+name+'" value="'+i+'" '+(checked?'checked':'')+'>'+bioEsc(label)+'</label>';
-  }
   div.innerHTML = '<div class="bio-tax-controls">'+
-    (colLoc ? '<label>Location <select><option value="">'+tr('ทั้งหมด','All')+'</option>'+
+    (colLoc ? '<label>Location <select name="location"><option value="">'+tr('ทั้งหมด','All')+'</option>'+
       locations.map((v,i)=>'<option value="'+i+'">'+bioEsc(v||tr('ไม่ระบุ','Unspecified'))+'</option>').join('')+'</select></label>' : '')+
-    '<fieldset><legend>'+tr('แยกตาม','Group by')+'</legend>'+
-    dimensions.map((c,i)=>choice('group',i,c,c===preferred)).join('')+'</fieldset>'+
-    '<fieldset><legend>'+tr('นับจำนวนไม่ซ้ำ','Distinct counts')+'</legend>'+
-    levels.map((l,i)=>choice('rank',i,l.label,true)).join('')+'</fieldset>'+
-    choice('dominant',0,tr('แสดงกลุ่มเด่น','Show dominant groups'),false)+
+    '<fieldset class="tax-chain"><legend>'+tr('แยกตาม','Group by')+'</legend></fieldset>'+
+    '<fieldset class="tax-chain"><legend>'+tr('นับจำนวนไม่ซ้ำ','Distinct counts')+'</legend></fieldset>'+
+    '<label><input type="checkbox" name="dominant">'+tr('แสดงกลุ่มเด่น','Show dominant groups')+'</label>'+
     '<button type="button" class="bio-btn-outline">'+tr('ส่งออกตารางนี้','Export this table')+'</button></div>'+
     '<div id="bio-tax-tbl-'+mod+'"></div>';
   const controls = div.firstElementChild;
-  const location = controls.querySelector('select');
-  const checked = name => [...controls.querySelectorAll('input[name="'+name+'"]:checked')];
+  const location = controls.querySelector('[name=location]');
+  const [groups,counts] = controls.querySelectorAll('.tax-chain');
+  function chain(box, options, initial, allowAll){
+    const legend = box.querySelector('legend');
+    const values = ()=>Array.from(box.querySelectorAll('select'),el=>el.value).filter(Boolean);
+    function draw(items,focus){
+      box.replaceChildren(legend);
+      items.forEach((value,i)=>{
+        const pair = document.createElement('span');
+        const select = document.createElement('select');
+        select.setAttribute('aria-label',legend.textContent+' '+(i+1));
+        function option(text,key){
+          const el = document.createElement('option');
+          el.textContent = text;
+          el.value = key;
+          el.disabled = key!==value && items.includes(key);
+          select.append(el);
+        }
+        if(allowAll && items.length===1) option(tr('รวมทั้งหมด','Overall'),'');
+        if(!value && items.length>1) option(tr('เลือก…','Choose…'),'');
+        options.forEach(key=>option(key,key));
+        select.value = value;
+        select.onchange = ()=>{
+          items[i] = select.value;
+          draw(items,i);
+          update();
+        };
+        pair.append(select);
+        if(items.length>1 && (items.every(Boolean) || !value)){
+          const remove = document.createElement('button');
+          remove.type='button';
+          remove.textContent='×';
+          remove.setAttribute('aria-label',tr('ลบช่อง ','Remove ')+legend.textContent+' '+(i+1));
+          remove.onclick = ()=>{
+            items.splice(i,1);
+            if(!items.some(Boolean)) items[0]=options[0];
+            draw(items,Math.min(i,items.length-1));
+            update();
+          };
+          pair.append(remove);
+        }
+        box.append(pair);
+      });
+      if(items.length < options.length && items.every(Boolean)){
+        const add = document.createElement('button');
+        add.type='button';
+        add.textContent='+';
+        add.setAttribute('aria-label',tr('เพิ่มช่อง ','Add ')+legend.textContent);
+        add.onclick = ()=>draw([...items,''],items.length);
+        box.append(add);
+      }
+      if(focus!=null) box.querySelectorAll('select')[focus].focus({preventScroll:true});
+    }
+    draw(initial);
+    return values;
+  }
+  const groupValues = chain(groups,dimensions,[preferred],true);
+  const rankValues = chain(counts,levels.map(l=>l.label),[levels[0].label],false);
   let lastGroup, table;
   function update(){
-    const cols = checked('group').map(el=>dimensions[el.value]);
-    const ranks = checked('rank');
-    controls.querySelectorAll('[name="rank"]').forEach(el=>el.disabled=ranks.length===1 && el.checked);
-    const selected = ranks.map(el=>levels[el.value].label);
+    const cols = groupValues();
+    const selected = rankValues();
     const loc = location?.value || '';
     const key = JSON.stringify([cols,loc]);
     if(key!==lastGroup){
@@ -878,13 +927,14 @@ function bioTaxSummary(mod) {
       lastGroup = key;
     }
     const visible = cols.concat(selected.map(l=>'n_'+l));
-    if(checked('dominant').length) visible.push(...selected.map(l=>'dom_'+l));
+    if(controls.querySelector('[name=dominant]').checked) visible.push(...selected.map(l=>'dom_'+l));
     BIO[mod].tax = {Selection:{cols:visible, rows:table.rows}, ...tables};
     const title = [loc===''?'':locations[loc],cols.join(' → ')||tr('รวมทั้งหมด','Overall')].filter(Boolean).join(' · ');
     bioShowTaxTable(mod,'Selection',title,namesByRow);
   }
-  controls.addEventListener('change',update);
-  controls.querySelector('button').onclick = ()=>bioExportTax(mod,true);
+  if(location) location.onchange = update;
+  controls.querySelector('[name=dominant]').onchange = update;
+  controls.querySelector('.bio-btn-outline').onclick = ()=>bioExportTax(mod,true);
   update();
 }
 
