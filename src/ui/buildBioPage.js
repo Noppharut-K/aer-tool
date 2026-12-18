@@ -775,15 +775,22 @@ function bioTaxSummary(mod) {
     return bioDominant(locLevelSum);
   }
 
-  function countUniq(grpRows, col) {
-    return col ? new Set(grpRows.filter(function(r){var v=String(r[col]||'').trim();return v&&v.toLowerCase()!='nan'&&parseFloat(r[colDen]||0)>0;}).map(function(r){return String(r[col]||'').trim();})).size : 0;
-  }
-
-  function buildRow(keyObj, grpRows) {
-    var row = Object.assign({}, keyObj);
-    levels.forEach(function(lv){
-      row['n_'+lv.label] = countUniq(grpRows, lv.col);
+  // Only the interactive table needs names. Excel rows retain numeric counts.
+  const namesByRow = new WeakMap();
+  function buildRow(keyObj, grpRows, interactive) {
+    const row = Object.assign({}, keyObj);
+    const names = new Map();
+    levels.forEach(({label,col})=>{
+      const unique = new Set();
+      // groupBy receives only positive-density observations.
+      for(const r of grpRows){
+        const value = String(r[col]||'').trim();
+        if(value && value.toLowerCase()!=='nan') unique.add(value);
+      }
+      row['n_'+label] = unique.size;
+      if(interactive) names.set('n_'+label,[...unique]);
     });
+    if(interactive) namesByRow.set(row,names);
     /* dominants */
     if(colLvl2) row['dom_'+levels[levels.length-1].label] = getDominant(grpRows);
     levels.slice(0,-1).forEach(function(lv){
@@ -797,9 +804,9 @@ function bioTaxSummary(mod) {
 
   /* Group functions */
   function groupBy(data, cols) {
-    var groups={};
+    var groups=Object.create(null);
     data.forEach(function(r){
-      var key=cols.map(function(c){return String(r[c]||'').trim();}).join('|||');
+      var key=JSON.stringify(cols.map(c=>String(r[c]??'').trim()));
       if(!groups[key]) groups[key]={key:{},rows:[]};
       cols.forEach(function(c){ groups[key].key[c]=String(r[c]||'').trim(); });
       groups[key].rows.push(r);
@@ -807,8 +814,8 @@ function bioTaxSummary(mod) {
     return groups;
   }
 
-  function makeTable(groups, groupCols) {
-    var rows2 = Object.values(groups).map(function(g){ return buildRow(g.key, g.rows); });
+  function makeTable(groups, groupCols, interactive=false) {
+    var rows2 = Object.values(groups).map(function(g){ return buildRow(g.key, g.rows, interactive); });
     if(!rows2.length) return null;
     var countCols = levels.map(function(lv){return 'n_'+lv.label;});
     var domCols   = levels.map(function(lv){return 'dom_'+lv.label;}).reverse();
@@ -831,59 +838,116 @@ function bioTaxSummary(mod) {
     if(tbl) tables[gs.label] = tbl;
   });
 
-  /* Store for export */
+  const div = document.getElementById('bio-taxsummary-'+mod);
+  div.replaceChildren();
   BIO[mod].tax = tables;
+  if (!present.length) return;
 
-  /* Render */
-  var div = document.getElementById('bio-taxsummary-'+mod);
-  div.innerHTML = '';
-
-  /* Filter selector */
-  var filterHtml = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px">';
-  filterHtml += '<span style="font-size:12px;color:var(--text3)">แสดงตาราง:</span>';
-  Object.keys(tables).forEach(function(lbl,i){
-    filterHtml += '<button class="bio-btn-outline'+(i===0?' bio-tax-active':'')+'" style="font-size:11px;padding:4px 10px" onclick="bioShowTaxTable(\''+mod+'\',\''+lbl+'\',this)">'+lbl+'</button>';
-  });
-  filterHtml += '<button class="bio-btn-outline" style="font-size:11px;padding:4px 10px;margin-left:auto" onclick="bioExportTax(\''+mod+'\')">Export Excel</button>';
-  filterHtml += '</div>';
-  filterHtml += '<div id="bio-tax-tbl-'+mod+'"></div>';
-  div.innerHTML = filterHtml;
-
-  if(Object.keys(tables).length) bioShowTaxTable(mod, Object.keys(tables)[0], div.querySelector('.bio-tax-active'));
+  const tr = (th,en) => LANG==='en' ? en : th;
+  const dimensions = [...new Set([colYear,colProj,colLoc,colZone,colSt,...levels.map(l=>l.col)].filter(Boolean))];
+  const locations = [...new Set(present.map(locationOf))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  function locationOf(row){ return String(row[colLoc]??'').trim(); }
+  const preferred = colLoc || colSt || dimensions[0];
+  function choice(name,i,label,checked){
+    return '<label><input type="checkbox" name="'+name+'" value="'+i+'" '+(checked?'checked':'')+'>'+bioEsc(label)+'</label>';
+  }
+  div.innerHTML = '<div class="bio-tax-controls">'+
+    (colLoc ? '<label>Location <select><option value="">'+tr('ทั้งหมด','All')+'</option>'+
+      locations.map((v,i)=>'<option value="'+i+'">'+bioEsc(v||tr('ไม่ระบุ','Unspecified'))+'</option>').join('')+'</select></label>' : '')+
+    '<fieldset><legend>'+tr('แยกตาม','Group by')+'</legend>'+
+    dimensions.map((c,i)=>choice('group',i,c,c===preferred)).join('')+'</fieldset>'+
+    '<fieldset><legend>'+tr('นับจำนวนไม่ซ้ำ','Distinct counts')+'</legend>'+
+    levels.map((l,i)=>choice('rank',i,l.label,true)).join('')+'</fieldset>'+
+    choice('dominant',0,tr('แสดงกลุ่มเด่น','Show dominant groups'),false)+
+    '<button type="button" class="bio-btn-outline">'+tr('ส่งออกตารางนี้','Export this table')+'</button></div>'+
+    '<div id="bio-tax-tbl-'+mod+'"></div>';
+  const controls = div.firstElementChild;
+  const location = controls.querySelector('select');
+  const checked = name => [...controls.querySelectorAll('input[name="'+name+'"]:checked')];
+  let lastGroup, table;
+  function update(){
+    const cols = checked('group').map(el=>dimensions[el.value]);
+    const ranks = checked('rank');
+    controls.querySelectorAll('[name="rank"]').forEach(el=>el.disabled=ranks.length===1 && el.checked);
+    const selected = ranks.map(el=>levels[el.value].label);
+    const loc = location?.value || '';
+    const key = JSON.stringify([cols,loc]);
+    if(key!==lastGroup){
+      const data = loc==='' ? present : present.filter(r=>locationOf(r)===locations[loc]);
+      table = makeTable(groupBy(data,cols),cols,true);
+      lastGroup = key;
+    }
+    const visible = cols.concat(selected.map(l=>'n_'+l));
+    if(checked('dominant').length) visible.push(...selected.map(l=>'dom_'+l));
+    BIO[mod].tax = {Selection:{cols:visible, rows:table.rows}, ...tables};
+    const title = [loc===''?'':locations[loc],cols.join(' → ')||tr('รวมทั้งหมด','Overall')].filter(Boolean).join(' · ');
+    bioShowTaxTable(mod,'Selection',title,namesByRow);
+  }
+  controls.addEventListener('change',update);
+  controls.querySelector('button').onclick = ()=>bioExportTax(mod,true);
+  update();
 }
 
-function bioShowTaxTable(mod, lbl, btn) {
-  /* highlight active button */
-  var div = document.getElementById('bio-taxsummary-'+mod);
-  div.querySelectorAll('.bio-btn-outline').forEach(function(b){b.classList.remove('bio-tax-active');b.style.background='';b.style.color='';});
-  if(btn){btn.style.background='var(--bio-l)';btn.style.color='var(--bio-c)';}
-
+function bioShowTaxTable(mod, lbl, title, namesByRow) {
   var tbl = BIO[mod].tax[lbl];
   if(!tbl){ document.getElementById('bio-tax-tbl-'+mod).innerHTML='<p style="color:var(--text3);font-size:12px">ไม่มีข้อมูล</p>'; return; }
 
-  var h = '<div class="bio-result-title">'+bioEsc(lbl)+'</div><div class="bio-tbl-wrap"><table>';
-  h += '<thead><tr>'+tbl.cols.map(function(c){return '<th>'+bioEsc(c)+'</th>';}).join('')+'</tr></thead><tbody>';
+  var h = '<div class="bio-result-title">'+bioEsc(title||lbl)+'</div><div class="bio-tbl-wrap"><table>';
+  h += '<thead><tr>'+tbl.cols.map(function(c){return '<th>'+bioEsc(c.replace(/^n_/,LANG==='en'?'Count · ':'จำนวน ').replace(/^dom_/,LANG==='en'?'Dominant · ':'กลุ่มเด่น '))+'</th>';}).join('')+'</tr></thead><tbody>';
   tbl.rows.sort(function(a,b){
     var ka=tbl.cols.map(function(c){return String(a[c]||'');}).join('|');
     var kb=tbl.cols.map(function(c){return String(b[c]||'');}).join('|');
     return ka.localeCompare(kb);
-  }).forEach(function(row){
-    h += '<tr>'+tbl.cols.map(function(c){
+  }).forEach(function(row,i){
+    h += '<tr>'+tbl.cols.map(function(c,j){
       var v=row[c]!=null?row[c]:'';
       var isNum = String(c).startsWith('n_');
       var isDom = String(c).startsWith('dom_');
+      if(namesByRow?.get(row)?.get(c)?.length){
+        const hint = (LANG==='en'?'View names':'ดูรายชื่อ')+' '+c.slice(2)+' ('+v+')';
+        return '<td><button type="button" class="bio-tax-count" data-row="'+i+'" data-col="'+j+'" aria-expanded="false" aria-label="'+bioEsc(hint)+'" title="'+bioEsc(hint)+'">'+v+'</button></td>';
+      }
       return '<td'+(isDom?' class="bio-dom"':'')+(isNum?' style="font-weight:600;color:var(--navy)"':'')+'>'+bioEsc(v)+'</td>';
     }).join('')+'</tr>';
   });
   h += '</tbody></table></div>';
-  document.getElementById('bio-tax-tbl-'+mod).innerHTML = h;
+  const host = document.getElementById('bio-tax-tbl-'+mod);
+  host.innerHTML = h;
+  const body = host.querySelector('tbody');
+  body.onclick = event=>{
+    const button = event.target.closest('.bio-tax-count');
+    if(!button) return;
+    const active = body.querySelector('[aria-expanded="true"]');
+    active?.setAttribute('aria-expanded','false');
+    body.querySelector('.bio-tax-detail')?.remove();
+    if(active===button) return;
+    const row = tbl.rows[button.dataset.row];
+    const col = tbl.cols[button.dataset.col];
+    const names = namesByRow.get(row).get(col);
+    const detail = document.createElement('tr');
+    detail.className = 'bio-tax-detail';
+    const cell = detail.insertCell();
+    cell.colSpan = tbl.cols.length;
+    const heading = document.createElement('strong');
+    heading.textContent = col.slice(2)+' · '+names.length;
+    const list = document.createElement('ol');
+    list.tabIndex = 0;
+    names.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).forEach(name=>{
+      const item = document.createElement('li');
+      item.textContent = name;
+      list.append(item);
+    });
+    cell.append(heading,list);
+    button.closest('tr').after(detail);
+    button.setAttribute('aria-expanded','true');
+  };
 }
 
-function bioExportTax(mod) {
+function bioExportTax(mod, selectionOnly=false) {
   var tax = BIO[mod].tax;
   if(!tax||!Object.keys(tax).length){ bioErr(mod,'กรุณากด Calculate เพื่อคำนวณผลก่อนดำเนินการต่อ'); return; }
   var wb = XLSX.utils.book_new();
-  Object.keys(tax).forEach(function(lbl){
+  (selectionOnly ? ['Selection'] : Object.keys(tax)).forEach(function(lbl){
     var tbl = tax[lbl];
     var data = [tbl.cols].concat(tbl.rows.map(function(row){ return tbl.cols.map(function(c){return row[c]!=null?row[c]:'';});}));
     var ws = XLSX.utils.aoa_to_sheet(data);

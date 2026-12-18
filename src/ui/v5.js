@@ -4,6 +4,7 @@ import { getState } from '../core/state.js';
 import { filteredRows } from './overviewFilter.js';
 import { progressLabel } from '../core/importData.js';
 import './v5.css';
+import './sectionBanners.css';
 
 const tr = (th,en) => LANG === 'en' ? en : th;
 const $ = id => document.getElementById(id);
@@ -24,12 +25,37 @@ const paths = {
  settings:'M3 6h5m4 0h9M3 18h10m4 0h4M12 6a2 2 0 11-4 0 2 2 0 014 0M17 18a2 2 0 11-4 0 2 2 0 014 0',
  arrow:'M4 12h16m-6-6 6 6-6 6', menu:'M3 6h18M3 12h18M3 18h18'
 };
+const moduleMarks = {
+  sea: {
+    light:'#7fdce9', dark:'#103d70',
+    artwork:'<path fill="#144e7e" d="M0 12c5-1 7-5 12-5s7 4 12 3v14H0z"/><path fill="#1898bd" d="M0 13c6 0 7-5 12-5s7 4 12 3v4c-5 1-8-3-12-3s-7 5-12 5z"/><path fill="#7ce5eb" d="M0 13c6 0 7-5 12-5s7 4 12 3v1c-5 1-8-3-12-3s-7 5-12 5z"/><path fill="#59cddd" opacity=".7" d="M0 18c5 .5 8-3 12-3 5 0 8 3 12 2v2c-5 1-8-2-12-2-4 0-7 3-12 3z"/><circle cx="18" cy="5" r="2" fill="#fff1c2" opacity=".9"/>',
+  },
+  sed: {
+    light:'#f6c389', dark:'#724830',
+    artwork:'<path fill="#674035" d="m4 15 8-5 8 4v4l-8 4-8-4z"/><path fill="#b27960" d="m4 12 8-5 8 4v4l-8 4-8-4z"/><path fill="#e2a873" d="m4 9 8-5 8 4v4l-8 4-8-4z"/><path fill="#ffe2ae" d="m4 9 8-5 8 4-8 5z"/><path fill="#cf9069" d="m4 9 8 4v3l-8-4z"/><path fill="#f7c493" d="m12 16 8-4v1l-8 4-8-4v-1z"/><path fill="#e1a788" d="m12 19 8-4v1l-8 4-8-4v-1z"/>',
+  },
+  bio: {
+    light:'#7aceaf', dark:'#123e48',
+    artwork:'<path fill="#246f69" d="M13 22c0-4-2-6-3-9-1-2 0-4 1-5 0 3 4 4 4 8 0 2-1 3-1 6z"/><path fill="#8ce0a7" d="M10 21C7 17 5 16 5 12c4 1 6 4 6 9z"/><path fill="#b6f2b5" d="M7 14c1 2 3 3 4 7h-1c-1-3-3-5-3-7z"/><path fill="#bcebad" d="M13 9c2-4 5-4 7-3l2-1v5l-2-1c-2 2-5 2-7 0z"/><circle cx="16.5" cy="7.8" r=".65" fill="#17484a"/><circle cx="7" cy="6" r="1.4" fill="#dcfff3" opacity=".85"/><circle cx="4" cy="9" r=".8" fill="#dcfff3" opacity=".65"/>',
+  },
+};
+let nextModuleMarkId = 0;
+function moduleMark(key) {
+  const mark = moduleMarks[key];
+  if (!mark) return icon(key);
+  const id = 'aer-mark-'+(++nextModuleMarkId);
+  return '<svg class="aer-module-mark" aria-hidden="true" viewBox="0 0 24 24">'
+    +'<defs><linearGradient id="'+id+'-light" x2=".6" y2="1"><stop stop-color="'+mark.light+'"/><stop offset="1" stop-color="'+mark.dark+'"/></linearGradient>'
+    +'<clipPath id="'+id+'-frame"><rect width="24" height="24" rx="6"/></clipPath></defs>'
+    +'<g clip-path="url(#'+id+'-frame)"><rect width="24" height="24" fill="url(#'+id+'-light)"/>'
+    +mark.artwork+'</g><rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="none" stroke="#fff" stroke-width="1" opacity=".22"/></svg>';
+}
 const icon = k => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>';
 const names = () => ({home:tr('หน้าหลัก','Home'),projects:tr('โครงการของฉัน','My projects'), sea:'Seawater',sed:'Sediment',bio:'Biology',draft:tr('สร้างรายงาน','Create report'),rpt:tr('ตรวจรายงาน','Report check'),ai:'AI Assistant',aq:'Aqueon',settings:tr('ตั้งค่า','Settings')});
-const button = k => '<button data-route="'+k+'">'+icon(k)+names()[k]+'</button>';
+const button = k => '<button data-route="'+k+'">'+moduleMark(k)+names()[k]+'</button>';
 function chrome() {
   const group = (title, keys) => '<h3>'+title+'</h3>'+keys.map(button).join('');
-  $('v-side').innerHTML = '<strong>'+icon('sea')+' AER <small>5.0</small></strong>'+button('home')+button('projects')+
+  $('v-side').innerHTML = '<strong><img src="'+import.meta.env.BASE_URL+'aer-logo.svg" alt="">AER <small>5.0</small></strong>'+button('home')+button('projects')+
     group(tr('วิเคราะห์ข้อมูล','Analysis'),['sea','sed','bio'])+
     group(tr('รายงาน','Reporting'),['draft','rpt','ai'])+
     group(tr('เครื่องมือ','Tools'),['aq','settings'])+
@@ -42,7 +68,7 @@ function chrome() {
 function active(k) {
   current = k;
   if (['sea','sed'].includes(k)) last=k;
-  $('v-title').innerHTML = icon(k)+names()[k];
+  $('v-title').innerHTML = moduleMark(k)+names()[k];
   $('v-side').querySelectorAll('button').forEach(b=>b.classList.toggle('selected',b.dataset.route===k));
   document.body.classList.remove('v-menu');
 }
@@ -126,7 +152,7 @@ function home() {
     b.dataset.route=k;
     const nBio=Object.values(window.BIO||{}).filter(b=>b.raw?.length).length;
     const status=i<2?progressLabel(getState(k),LANG==='en'):k==='bio'&&nBio?nBio+tr(' กลุ่มที่โหลด',' groups loaded'):'';
-    b.innerHTML=(i<3?'<div class="v-scene" aria-hidden="true"></div>':'')+'<span>'+icon(k)+'</span><div><b>'+names()[k]+'</b><p>'+desc[i]+'</p>'+(status?'<small>'+status+'</small>':'')+'</div>'+icon('arrow');
+    b.innerHTML=(i<3?'<div class="v-scene" aria-hidden="true"></div>':'')+'<span>'+moduleMark(k)+'</span><div><b>'+names()[k]+'</b><p>'+desc[i]+'</p>'+(status?'<small>'+status+'</small>':'')+'</div>'+icon('arrow');
     $('v-home').querySelector(i<3?'.v-cards':'.v-more').append(b);
   });
 }
@@ -173,31 +199,43 @@ function moduleUI(t) {
     if(e.target.closest('.empty-state') && !getState(t).raw.length)id('btn-upload').click();
   });
   const dq=id('dq-wrap'), check=document.createElement('details');
-  check.className='v-quality';check.innerHTML='<summary>'+tr('ดูผลตรวจคุณภาพข้อมูล','Review data quality')+'</summary>';
+  check.className='v-quality sx-quality';check.innerHTML='<summary class="sx-section-heading"><b>'+tr('ดูผลตรวจคุณภาพข้อมูล','Review data quality')+'</b><span class="sx-toggle sx-show">'+tr('แสดง ＋','Show ＋')+'</span><span class="sx-toggle sx-close">'+tr('พับ −','Collapse −')+'</span></summary>';
   dq.before(check);check.append(dq);
   const steps=flow.querySelectorAll('button');
   steps[0].onclick=()=>upload.open=!upload.open;
   steps[1].onclick=()=>id('cmd-map').querySelector('a').click();
   steps[2].onclick=()=>id('btn-run').click();
   steps[3].onclick=()=>route('draft',t);
-  const kpi=document.createElement('div');kpi.className='v-kpis';id('brief').before(kpi);
-  kpi.before(id('ovf'));
+  const kpi=document.createElement('div');kpi.className='v-kpis';
+  check.append(id('ovf'),kpi,id('brief'),dq);
   const more=document.createElement('details');
-  more.className='v-quality';
-  more.innerHTML='<summary>'+tr('สถิติรายพารามิเตอร์และค่าผิดปกติ','Parameter statistics & outliers')+'</summary>';
+  more.className='v-quality sx-statistics';
+  more.innerHTML='<summary class="sx-section-heading"><b>'+tr('สถิติรายพารามิเตอร์และค่าผิดปกติ','Parameter statistics & outliers')+'</b><span class="sx-toggle sx-show">'+tr('แสดง ＋','Show ＋')+'</span><span class="sx-toggle sx-close">'+tr('พับ −','Collapse −')+'</span></summary>';
   id('kpi-strip').before(more);
-  more.append(id('kpi-strip'));
+  const threshold=id('outlier');
+  threshold.previousElementSibling.htmlFor=threshold.id;
+  threshold.previousElementSibling.textContent=tr('เกณฑ์ Z-score (0 = ปิด)','Z-score threshold (0 = off)');
+  const outliers=document.createElement('div');
+  outliers.id=t+'-outlier-details';
+  outliers.className='sx-outliers';
+  more.append(threshold.parentElement,id('kpi-strip'),outliers);
+  const summaries=document.createElement('details');
+  summaries.className='v-quality sx-reports';
+  summaries.innerHTML='<summary class="sx-section-heading"><b>'+tr('สรุปรายงาน','Report summaries')+'</b><span class="sx-toggle sx-show">'+tr('แสดง ＋','Show ＋')+'</span><span class="sx-toggle sx-close">'+tr('พับ −','Collapse −')+'</span></summary>';
+  id('projsum').before(summaries);
+  summaries.append(id('projsum'),id('fieldsum'),id('locsum'));
   const update=()=>{
     const s=getState(t), has=!!s.raw.length;
     bar.classList.toggle('v-first',!has);
     const stage=!has?0:!s.colMap?1:!s.analyzed?2:3;
     steps.forEach((b,i)=>{b.disabled=i>stage;b.classList.toggle('done',i<stage);b.classList.toggle('now',i===stage);});
-    check.hidden=!dq.textContent.trim();
+    check.hidden=!s.analyzed && !dq.textContent.trim();
     steps.forEach((b,i)=>b.querySelector('i').textContent=i<stage?'✓':String(i+1));
     exp.querySelector('summary').setAttribute('aria-disabled',!s.analyzed);
     if(s.analyzed)hint.textContent='';
     const rows=filteredRows(t);
     more.hidden=!rows.length;
+    summaries.hidden=!s.analyzed || !s.rows.length;
     kpi.replaceChildren();
     if(!rows.length)return;
     const count=k=>new Set(rows.map(r=>r[k]).filter(v=>v && v!=='—')).size;

@@ -1,0 +1,57 @@
+.v5 .v-quality > .sx-section-heading {
+  border-radius:22px;
+  color:var(--text);
+  border:1px solid var(--border);
+  padding:12px clamp(12px,2vw,22px);
+}
+.v5 .v-quality > .sx-section-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  font-size:clamp(15px,1.5vw,19px);
+}
+.v5 .sx-section-heading::-webkit-details-marker {display:none}
+.v5 .sx-section-heading .sx-toggle {flex:none;white-space:nowrap}
+.v5 details[open] > .sx-section-heading .sx-show,
+.v5 details:not([open]) > .sx-section-heading .sx-close {display:none}
+.v5 .sx-section-heading:focus-visible {outline:2px solid var(--blue);outline-offset:3px}
+
+#page-sea {--sx-banner:#0b3651;--sx-image-color:#176d99d9;--sx-scene:url('/aer-water.svg')}
+#page-sed {--sx-banner:#57321e;--sx-image-color:#a46135d9;--sx-scene:url('/aer-strata.svg')}
+
+.sx-quality {--sx-scene:url('/aer-kelp.svg')}
+.sx-statistics {--sx-scene:url('/aer-water.svg')}
+#page-sea .sx-statistics {--sx-scene:url('/aer-strata.svg')}
+.sx-reports {--sx-scene:url('/aer-coast.svg')}
+
+.v5 .v-quality > .sx-section-heading {
+  min-height:78px;
+  background-color:var(--white);
+  background-image:
+    linear-gradient(45deg,var(--white) 55%,color-mix(in srgb,var(--white) 95%,transparent) 62%,color-mix(in srgb,var(--white) 76%,transparent) 70%,color-mix(in srgb,var(--white) 36%,transparent) 81%,color-mix(in srgb,var(--white) 9%,transparent) 92%,transparent 100%),
+    linear-gradient(180deg,color-mix(in srgb,var(--white) 65%,transparent),color-mix(in srgb,var(--white) 24%,transparent) 27%,transparent 72%,color-mix(in srgb,var(--white) 16%,transparent)),
+    linear-gradient(var(--sx-image-color),var(--sx-image-color)),var(--sx-scene);
+  background-blend-mode:normal,normal,color,normal;
+  background-size:100% 100%,100% 100%,100% 100%,min(48%, 520px) auto;
+  background-position:center,center,center,right bottom;
+  background-repeat:no-repeat;
+}
+.sx-section-heading .sx-toggle {
+  background:var(--white);
+}
+
+
+.sx-section-heading .sx-toggle{border:1px solid var(--border2);border-radius:24px;padding:7px 14px;font-weight:600;font-size:13px}
+
+.sx-statistics > .pill-field {margin:12px 0}
+.sx-outliers {margin:12px 0;color:var(--text)}
+.sx-outliers p,.sx-outliers label {display:block;margin:8px 0}
+.sx-outliers select {font:inherit;color:var(--text);background:var(--white);border:1px solid var(--border2);border-radius:8px;padding:5px 8px;max-width:100%}
+.sx-outliers .table-scroll {overflow:auto;max-height:420px}
+.sx-outliers table {min-width:640px}
+
+.v5 .v-quality:has(> .sx-section-heading) {
+  margin-block:14px 18px;
+}
+.v5 .v-quality[open] > .sx-section-heading {margin-bottom:10px}

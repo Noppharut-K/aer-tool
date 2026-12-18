@@ -210,7 +210,7 @@ td.num .badge{margin:0 auto;display:inline-flex;}
 /* ── HOME ── */
 #page-home{min-height:100vh;display:flex;flex-direction:column;}
 .home-nav{background:var(--bg2);border-bottom:1px solid var(--border);border-bottom:none;padding:14px 40px;display:flex;align-items:center;gap:14px;}
-.home-logo{width:40px;height:40px;display:flex;align-items:center;justify-content:center;}
+.home-logo{width:60px;height:60px;display:flex;align-items:center;justify-content:center;}
 .home-brand h1{font-family:var(--display);font-size:16px;font-weight:800;color:var(--text);}
 .home-brand p{font-size:11.5px;color:var(--text3);margin-top:1px;}
 .home-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px;background:var(--bg);}
@@ -1393,4 +1393,19 @@ body.dark .locsum-autotag{color:#1a1d27;}
   .locsum-table>tbody>tr>td:is(.locsum-yr,.locrep-cell){grid-column:1/-1}
   .locsum-table>tbody>tr>td.locsum-yr::before{display:inline;margin-right:6px}
   .locsum-table td.locsum-exc-col .chip{white-space:normal}
+}
+
+.bio-tax-count {
+  background:transparent; color:var(--bio-c); font:inherit; font-weight:700;
+  padding:4px 10px; cursor:pointer; border:0; border-radius:8px;
+  text-decoration:underline; text-underline-offset:3px;
+}
+.bio-tax-count:hover, .bio-tax-count[aria-expanded=true] { background:var(--bio-l); }
+.bio-tbl-wrap tr.bio-tax-detail td {
+  text-align:left; white-space:normal; background:var(--bio-l); padding:12px 16px;
+}
+.bio-tax-detail ol {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));
+  gap:6px 12px; max-height:240px; overflow:auto; margin:8px 0 0; padding:0;
+  list-style:decimal inside; overflow-wrap:anywhere; font-weight:400;
 }

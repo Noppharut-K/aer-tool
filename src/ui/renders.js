@@ -37,8 +37,10 @@ export function renderDashboard(t) {
 
   updateFieldSummary(t);
   const noTable = NO_TABLE.includes(t);
+  const outliers = document.getElementById(t+'-outlier-details');
 
   if (!state.analyzed || !state.rows.length) {
+    outliers?.replaceChildren();
     const pendingMap = state.raw.length && !state.colMap;
     tableCard.style.display = ''; // the "no data yet" message lives here
     body.classList.add('is-empty');
@@ -66,6 +68,8 @@ export function renderDashboard(t) {
   const dims = checkedFields(t);
   const zThreshold = parseFloat(document.getElementById(`${t}-outlier`)?.value) || 0;
   const groups = buildGroups(rows, dims);
+
+  if (outliers) renderOutlierDetails(outliers, groups, zThreshold, isEN);
 
   if (noTable) {
     tableCard.style.display = 'none';
@@ -138,15 +142,78 @@ function buildGroups(rows, dims) {
     const keyParts = [r.pk, ...dims.map(d => String(r[FIELD_ROWKEY[d]] ?? '—'))];
     const key = keyParts.join('||');
     if (!map[key]) {
-      map[key] = { pk: r.pk, unit: r.unit, dims: {}, vals: [], statuses: [], tiers: [], bdlCount: 0 };
+      map[key] = { pk: r.pk, unit: r.unit, dims: {}, vals: [], readings: [], statuses: [], tiers: [], bdlCount: 0 };
       dims.forEach(d => { map[key].dims[d] = r[FIELD_ROWKEY[d]] ?? '—'; });
     }
     map[key].vals.push(r.val);
+    map[key].readings.push(r);
     map[key].statuses.push(r.sc_status);
     if (r.sc_status === 'exceed') map[key].tiers.push(r.sc_tier ?? null);
     if (r.is_bdl) map[key].bdlCount++;
   });
   return Object.values(map);
+}
+
+function renderOutlierDetails(host, groups, threshold, isEN) {
+  const tr = (th, en) => isEN ? en : th;
+  const previous = host.querySelector('select')?.value;
+  host.replaceChildren();
+  const add = (parent, tag, text) => {
+    const el = document.createElement(tag);
+    if (text != null) el.textContent = text;
+    parent.append(el);
+    return el;
+  };
+  if (!(threshold > 0)) {
+    add(host, 'p', tr('ปิดการตรวจค่าผิดปกติ', 'Outlier detection is off.'));
+    return;
+  }
+  const flagged = new Map();
+  for (const group of groups) {
+    const { mean, sd, isOutlier } = computeOutlierStats(group.vals, threshold);
+    for (const reading of group.readings) {
+      if (!isOutlier(reading.val)) continue;
+      if (!flagged.has(group.pk)) flagged.set(group.pk, []);
+      flagged.get(group.pk).push({
+        reading, mean, sd, z: (reading.val - mean) / sd, n: group.vals.length,
+        scope: Object.entries(group.dims).map(([key, value]) => FIELD_LABEL[key][isEN ? 'en' : 'th'] + ' ' + value).join(' · '),
+      });
+    }
+  }
+  add(host, 'p', tr(
+    'ระบบขึ้นธงเมื่อ |Z-score| มากกว่า '+threshold+' โดยเทียบกับค่าเฉลี่ยของกลุ่มเดียวกัน สาเหตุในภาคสนามหรือห้องแล็บต้องตรวจสอบเพิ่มเติม',
+    'Readings are flagged when |Z-score| exceeds '+threshold+' relative to their group mean. Investigate the field or lab records to determine the cause.'
+  ));
+  if (!flagged.size) {
+    add(host, 'p', tr('ไม่พบค่าผิดปกติตามเกณฑ์นี้', 'No readings exceed this outlier threshold.'));
+    return;
+  }
+  const label = add(host, 'label', tr('เลือกพารามิเตอร์ ', 'Select parameter '));
+  const select = add(label, 'select');
+  for (const [key, items] of flagged) select.add(new Option(key+' ('+items.length+')', key));
+  if (flagged.has(previous)) select.value = previous;
+  const scroll = add(host, 'div');
+  scroll.className = 'table-scroll';
+  const draw = () => {
+    scroll.replaceChildren();
+    const table = add(scroll, 'table');
+    table.className = 'report-table';
+    const heading = add(table.createTHead(), 'tr');
+    for (const title of [tr('สถานี / พื้นที่ / ปี','Station / location / year'),tr('ค่าที่ใช้วิเคราะห์','Analyzed value'),tr('กลุ่มอ้างอิง','Reference group'),tr('เหตุผลที่ถูกธง','Reason flagged'),tr('ผลเทียบมาตรฐาน','Standard status')]) add(heading, 'th', title);
+    const body = table.createTBody();
+    for (const { reading:r, mean, sd, z, n, scope } of flagged.get(select.value)) {
+      const row = body.insertRow();
+      const unit = r.unit ? ' '+r.unit : '';
+      const analyzed = (r.is_bdl ? r.bdl_raw+' → ' : '')+String(r.val)+unit;
+      const context = [r.st,r.loc,r.area,r.yr,r.wl].filter(value => value != null && value !== '' && value !== '—' && !Number.isNaN(value));
+      const reference = (scope || tr('ข้อมูลที่เลือก','Selected data'))+' · n='+n+' · '+tr('เฉลี่ย ','Mean ')+fmtVal(mean)+unit+' · SD '+fmtVal(sd);
+      const reason = (z > 0 ? tr('สูงกว่า','Above') : tr('ต่ำกว่า','Below'))+' '+tr('ค่าเฉลี่ย ','mean by ')+fmtVal(Math.abs(r.val-mean))+unit+' · Z '+fmtVal(z,3);
+      const status = r.sc_status === 'exceed' ? tr('นอกเกณฑ์','Outside limits') : r.sc_status === 'pass' ? tr('ในเกณฑ์','Within limits') : tr('ไม่ได้ประเมิน','Unassessed');
+      for (const text of [context.join(' · '),analyzed,reference,reason,[status,r.sc_tier].filter(Boolean).join(' · ')]) add(row,'td',text);
+    }
+  };
+  select.addEventListener('change', draw);
+  draw();
 }
 
 function renderTable(t, tableCard, groups, dims, zThreshold) {
